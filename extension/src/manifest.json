@@ -22,6 +22,12 @@
       "run_at": "document_start",
       "world": "MAIN",
       "js": ["scripts/hooks/spoof.js", "agent/page/harness.js"]
+    },
+    {
+      "matches": ["https://www.youtube.com/*"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "js": ["site-hooks/www.youtube.com/navigation.js"]
     }
   ],
   "permissions": ["<all_urls>", "tabs", "storage", "cookies", "scripting", "webNavigation", "webRequest", "webRequestBlocking"]

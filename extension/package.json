@@ -4,6 +4,9 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.mjs",
+    "check-hooks": "node scripts/check-site-hooks.mjs",
+    "prebuild": "npm run check-hooks",
+    "prelint": "npm run check-hooks",
     "lint": "web-ext lint --source-dir src",
     "build": "web-ext build --source-dir src --artifacts-dir ../build --filename browser-use.xpi --overwrite-dest"
   }
