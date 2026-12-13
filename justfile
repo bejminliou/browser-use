@@ -1,168 +1,181 @@
-# Unified dev recipes for the consolidated browser-use repository.
-#
-# One runtime owner: `build/Browser Use.app` links `libbrowser_use.a` and hosts
-# the WebSocket/HTTP hub in-process. `browser-use` (same Rust crate) is the pure
-# follower CLI + stdio MCP server bundled inside the app.
-
 set export
 
-APP_NAME   := "Browser Use"
-BUNDLE_ID  := "com.browser-use.menubar"
-VERSION    := "0.1.0"
-BUILD      := "1"
+APP_NAME := "Browser Use"
+BUNDLE_ID := "com.browser-use.menubar"
+VERSION := "0.1.0"
+BUILD := "1"
 
-APP        := "build/" + APP_NAME + ".app"
-BIN        := APP + "/Contents/MacOS/" + APP_NAME
-CLI_IN_APP := APP + "/Contents/MacOS/browser-use"
+APP := "build/" + APP_NAME + ".app"
+BIN := APP + "/Contents/MacOS/" + APP_NAME
+CLI := APP + "/Contents/MacOS/browser-use"
 
+[private]
 default:
-    @just --list
+    @just --list --unsorted
 
-# Build release Rust static lib + CLI and assemble build/Browser Use.app.
-build:
+# Build with personal userscripts and open the XPI in Zen for approval.
+[group('everyday')]
+ext: userscripts
+    open -a "Zen Browser" build/browser-use-personal.xpi
+
+# Restart the debug app, link its CLI and wait for the hub.
+[group('everyday')]
+reload: _debug stop (_link CLI)
     #!/usr/bin/env bash
     set -euo pipefail
-    cargo build --release
-    CONFIG=release ./macos/Scripts/build-app.sh
-
-# Fast dev loop: rebuild Rust + Swift, re-bundle, restart the app, relink the
-# CLI symlink, and wait for the in-process hub to answer /health.
-reload:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    cargo build
-    CONFIG=debug ./macos/Scripts/build-app.sh
-
-    echo "==> stopping any running Browser Use"
-    osascript -e 'tell application "Browser Use" to quit' >/dev/null 2>&1 || true
-    for _ in $(seq 1 30); do
-        pgrep -x "Browser Use" >/dev/null 2>&1 || break
-        sleep 0.1
-    done
-    pkill -x "Browser Use" 2>/dev/null || true
-
-    mkdir -p "$HOME/.local/bin"
-    ln -sfn "$(pwd)/{{CLI_IN_APP}}" "$HOME/.local/bin/browser-use"
-
-    echo "==> launching {{APP}}"
-    open "{{APP}}"
-
-    port="${ORANGE_PORT:-19455}"
-    echo "==> waiting for hub on ws://127.0.0.1:${port}"
-    for _ in $(seq 1 150); do
-        if curl -sf "http://127.0.0.1:${port}/health" >/dev/null 2>&1; then
-            curl -s "http://127.0.0.1:${port}/health"; echo
-            echo "==> ready. Running MCP stdio sessions keep their spawned binary"
-            echo "    until the MCP client reconnects; hub/Swift changes are live."
+    open "{{ APP }}"
+    for _ in {1..150}; do
+        if curl -fs --max-time 1 "http://127.0.0.1:${ORANGE_PORT:-19455}/health"; then
+            echo
+            echo "Hub ready. Reconnect MCP clients to pick up CLI changes."
             exit 0
         fi
         sleep 0.1
     done
-    echo "error: hub did not become healthy within 15s" >&2
-    echo "       see ~/Library/Logs/browser-use/hub.log" >&2
+    echo "Hub unavailable. See ~/Library/Logs/browser-use/hub.log" >&2
     exit 1
 
-# Point ~/.local/bin/browser-use at the debug CLI for sub-second CLI/MCP
-# iteration without rebuilding the Swift app.
-dev-cli:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    cargo build
-    mkdir -p "$HOME/.local/bin"
-    ln -sfn "$(pwd)/target/debug/browser-use" "$HOME/.local/bin/browser-use"
-    echo "==> ~/.local/bin/browser-use -> $(pwd)/target/debug/browser-use"
+# Rebuild and link the debug CLI without restarting the app.
+[group('everyday')]
+dev-cli: _debug-cli (_link "target/debug/browser-use")
 
-# Install the release bundle into /Applications and link the bundled CLI.
-install: build
-    #!/usr/bin/env bash
-    set -euo pipefail
-    echo "==> stopping any running Browser Use"
-    osascript -e 'tell application "Browser Use" to quit' >/dev/null 2>&1 || true
-    sleep 0.5
-    pkill -x "Browser Use" 2>/dev/null || true
+# Run formatting, native tests, extension tests, lint and catalog validation.
+[group('everyday')]
+check: _fmt test test-extension _lint _catalog
 
-    rm -rf "/Applications/{{APP_NAME}}.app"
-    ditto "{{APP}}" "/Applications/{{APP_NAME}}.app"
-    mkdir -p "$HOME/.local/bin"
-    ln -sfn "/Applications/{{APP_NAME}}.app/Contents/MacOS/browser-use" \
-        "$HOME/.local/bin/browser-use"
-    echo "==> installed /Applications/{{APP_NAME}}.app"
-    echo "==> ~/.local/bin/browser-use -> /Applications/{{APP_NAME}}.app/Contents/MacOS/browser-use"
+# Build the shared XPI without personal scripts.
+[group('extension')]
+extension:
+    cd extension && npm run build
 
-# Re-render the multi-resolution app icon from Resources/AppIcon.svg (the menu
-# bar mark stays vector and is loaded from Resources/MenuBarIcon.svg).
-icons:
-    ./macos/Scripts/render-app-icon.sh
+# Build and open the shared XPI in Zen.
+[group('extension')]
+install-extension: extension
+    open -a "Zen Browser" build/browser-use.xpi
 
-# Full test pass: Rust unit/integration tests + app build + dev-tool checks.
-test:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    cargo test
+# Build the personal XPI without opening Zen.
+[group('extension')]
+userscripts:
+    node extension/scripts/userscripts.mjs build --personal
+
+# Assemble the release app and CLI in build/.
+[group('app')]
+build:
     cargo build --release
     CONFIG=release ./macos/Scripts/build-app.sh
-    "{{BIN}}" --dump-windows
-    "{{BIN}}" --dump-status-menu
 
-# Activation-policy round trip (stages A-I).
+# Replace the app in /Applications and link its CLI.
+[group('app')]
+install: build stop _copy-app (_link ("/Applications/" + APP_NAME + ".app/Contents/MacOS/browser-use"))
+
+_copy-app:
+    rm -rf "/Applications/{{ APP_NAME }}.app"
+    ditto "{{ APP }}" "/Applications/{{ APP_NAME }}.app"
+
+# Quit the running menu bar app.
+[group('app')]
+stop:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    pgrep -x "Browser Use" >/dev/null || exit 0
+    osascript -e 'tell application "Browser Use" to quit' || true
+    for _ in {1..30}; do
+        pgrep -x "Browser Use" >/dev/null || exit 0
+        sleep 0.1
+    done
+    pkill -x "Browser Use" || true
+
+# Run Rust tests and both release app smoke checks.
+[group('tests')]
+test: _rust-tests verify verify-menu
+
+# Run the extension's Node test suite.
+[group('tests')]
+test-extension:
+    cd extension && npm test
+
+# Exercise MCP in a disposable headless Zen or Firefox profile.
+[group('tests')]
+test-firefox:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    zen="/Applications/Zen Browser.app/Contents/MacOS/zen"
+    if [[ -z "${FIREFOX_BIN:-}" && -x "$zen" ]]; then export FIREFOX_BIN="$zen"; fi
+    cargo test --test mcp_test firefox_roundtrip -- --ignored --nocapture
+
+# Validate shared routines, userscripts and extraction fixtures.
+[group('tests')]
+check-site-tools: _catalog
+    cd extension && npm run check-hooks && node --test test/site-tools.test.mjs
+
+# Create the universal standalone Zen installer.
+[group('packaging')]
+installer: build extension
+    ./scripts/release.sh --installer
+
+# Build and smoke-test the installer in a disposable home.
+[group('packaging')]
+test-installer: installer
+    ./scripts/test-installer.sh
+
+# Run release checks and package BrowserUse.zip.
+[group('packaging')]
+release:
+    ./scripts/release.sh
+
+# Check window activation behavior.
+[group('maintenance')]
 verify: build
-    "{{BIN}}" --dump-windows
+    "{{ BIN }}" --dump-windows
 
-# Assembled NSMenu structure (AppKit draws it, so it can only be printed).
+# Inspect the assembled menu.
+[group('maintenance')]
 verify-menu: build
-    "{{BIN}}" --dump-status-menu
+    "{{ BIN }}" --dump-status-menu
 
-# Render the status-menu header, dashboard and Settings tabs into macos/docs/.
+# Render the menu header, settings and dashboard in macos/docs/.
+[group('maintenance')]
 snapshot: build
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p macos/docs
-    "{{BIN}}" --render-status-header "$(pwd)/macos/docs/status-menu-header.png"
-    "{{BIN}}" --render-settings "$(pwd)/macos/docs/settings-general.png"
-    "{{BIN}}" --render-settings-connection "$(pwd)/macos/docs/settings-connection.png"
-    "{{BIN}}" --render-settings-about "$(pwd)/macos/docs/settings-about.png"
-    "{{BIN}}" --render-dashboard "$(pwd)/macos/docs/dashboard.png"
+    for screen in status-header settings-general settings-connection settings-about dashboard; do
+        "{{ BIN }}" "--render-${screen%-general}" "$PWD/macos/docs/$screen.png"
+    done
 
-# Stop the running app.
-stop:
-    -osascript -e 'tell application "Browser Use" to quit'
-    -pkill -x "Browser Use"
+# Regenerate the macOS app icon.
+[group('maintenance')]
+icons:
+    ./macos/Scripts/render-app-icon.sh
 
-# Remove build products (keeps Rust's dependency cache warm).
+# Remove app and extension builds while keeping the Rust cache.
+[group('maintenance')]
 clean:
     swift package --package-path macos clean
     rm -rf build macos/.build
 
-# Standalone Firefox / Zen companion. Requires Node and web-ext.
-extension:
-    cd extension && npm run build
+_debug-cli:
+    cargo build
 
-test-extension:
-    cd extension && npm test
+_debug: _debug-cli
+    CONFIG=debug ./macos/Scripts/build-app.sh
 
-# Live local MCP round trip in a disposable headless profile.
-test-firefox:
-    cargo test --test mcp_test firefox_roundtrip -- --ignored --nocapture
+_link path:
+    mkdir -p "$HOME/.local/bin"
+    ln -sfn "{{ absolute_path(path) }}" "$HOME/.local/bin/browser-use"
 
-# Package the app and companion in one universal, double-clickable Bash installer.
-installer: build extension
-    ./scripts/release.sh --installer
+_fmt:
+    cargo fmt --check
 
-# Check the embedded catalog independently of personal overrides.
-check-site-tools:
+_rust-tests:
+    cargo test
+
+_lint:
+    cd extension && npm run lint
+
+_catalog:
     #!/usr/bin/env bash
     set -euo pipefail
     sandbox="$(mktemp -d)"
-    trap 'rm -rf "$sandbox"' EXIT
+    trap 'rmdir "$sandbox"' EXIT
     ORANGE_SITE_TOOLS_DIR="$sandbox" cargo run --quiet --locked -- site-tool check
-    cd extension
-    npm run check-hooks
-    node --test test/site-tools.test.mjs
-
-# Include the user's private scripts in a separate companion build.
-userscripts:
-    node extension/scripts/userscripts.mjs build --personal
-
-# Build the personal companion and open the Zen approval dialog.
-ext: userscripts
-    open -a "Zen Browser" build/browser-use-personal.xpi

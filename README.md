@@ -1,22 +1,11 @@
-# browser-use
+# Browser Use
 
-A localhost WebSocket bridge, stdio MCP server, and native macOS menu bar app
-for driving Gecko-based browsers (Firefox / Zen).
+Control Zen or Firefox on macOS from an MCP client or the terminal.
+The menu bar app runs a local hub. The browser extension connects to it,
+and the bundled `browser-use` CLI serves MCP over stdio.
 
-```text
-Browser Use.app ── in-process hub ── ws://127.0.0.1:19455 ── Firefox / Zen
-      │                   ▲
-      │ links             │ ws /peer (lazy reconnect)
-      │ libbrowser_use.a  │
-      ▼                   │
-  browser-use  ───────────┘
-  (CLI + stdio MCP server)
-```
-
-- **`Browser Use.app`** hosts the loopback HTTP/WebSocket hub in-process via
-  `libbrowser_use.a`. App open = hub on; quit = hub off.
-- **`browser-use`** is the bundled CLI and stdio MCP server (`Contents/MacOS/browser-use`),
-  lazily reconnecting to the app across restarts.
+**Already set up?** Run `just ext` after changing personal userscripts.
+Run `just` in the checkout to see all commands grouped by task.
 
 ## Install on a Mac with Zen
 
@@ -60,79 +49,90 @@ bash "Install Browser Use.command" --restore         # restore profile settings
 Restore leaves the app and extension installed. Zen may disable the
 unsigned extension when signing requirements return.
 
-## Developer requirements
+## Develop from source
 
-- macOS 15+, Swift 6 (Xcode 16+)
-- Rust 1.89+ (`cargo`)
-- [`just`](https://github.com/casey/just)
-- Firefox or Zen configured to connect over the local WebSocket protocol (`3.0.0`)
+Use macOS 15+, Swift 6 (Xcode 16+), Rust 1.89+ and a recent
+[`just`](https://github.com/casey/just). Extension builds and checks also
+use Node.js 20+, npm and `web-ext` on your PATH.
 
-## Build & Install
+### Everyday commands
+
+| Command | What happens |
+| --- | --- |
+| `just ext` | Build the extension with personal scripts and open Zen’s approval dialog. |
+| `just reload` | Build and restart the debug menu bar app, link the CLI and wait for the hub. |
+| `just dev-cli` | Rebuild and link only the debug CLI. The running app stays open. |
+| `just check` | Check Rust formatting, run Rust and extension tests, build and smoke-test the app, lint the extension and validate the shared catalog. |
+
+### Set up a development browser
+
+1. Run `just reload` and put `~/.local/bin` on your PATH.
+2. For Zen with unsigned add-ons enabled, run `just ext` and approve the
+   installation. For temporary development in Firefox, run `just extension`
+   and load `build/browser-use.xpi` through **Load Temporary Add-on** in
+   `about:debugging#/runtime/this-firefox`. Permanent installs on standard
+   Firefox require signing.
+3. For the first manual pairing, run `browser-use secret` and paste the
+   setup command into **Browser Use → Inspect → Console** in `about:debugging`.
+   Keep the secret private. Disable any old combined Orange bridge first.
+4. Run `browser-use status` and reload existing tabs to inject the extension.
+
+For a release build, `just build` produces `build/Browser Use.app`.
+`just install` stops the running app, replaces `/Applications/Browser Use.app`
+and links its CLI in `~/.local/bin`. Launch the installed app before using MCP.
+
+### Choose an extension build
+
+| Contents | Build only | Build and open in Zen | Output under `build/` |
+| --- | --- | --- | --- |
+| Shared and personal | `just userscripts` | `just ext` | `browser-use-personal.xpi` |
+| Shared only | `just extension` | `just install-extension` | `browser-use.xpi` |
+
+Both builds use the same add-on ID. Installing one replaces the other.
+Keep the personal XPI private. After a shared update, run `just ext` again
+to restore your [personal userscripts](extension/SITE_HOOKS.md).
+
+### Test and package
+
+Run `just test` for Rust and app checks, `just test-extension` for the Node
+suite or `just check-site-tools` for shared routines and userscript checks.
+For a live MCP round trip, run `just test-firefox`. It uses a disposable
+headless profile and local fixtures. It prefers Zen in `/Applications` and
+falls back to Firefox. Set `FIREFOX_BIN` to select a specific executable.
+
+Universal builds need the opposite Mac Rust target on stable. On Apple
+silicon run `rustup target add --toolchain stable x86_64-apple-darwin`.
+On Intel use `aarch64-apple-darwin`.
+
+| Command | Output |
+| --- | --- |
+| `just installer` | `build/Install Browser Use.command` with the universal app and shared XPI |
+| `just test-installer` | A fresh installer and a smoke test in a temporary home |
+| `just release` | Rust, app and extension tests followed by the installer and `BrowserUse.zip` |
+
+## Connect an MCP client
+
+Keep one copy of Browser Use.app running. It owns the hub at
+`ws://127.0.0.1:19455`. Configure a stdio server with argument `mcp`
+and the absolute path to the CLI for your installation.
+
+| Setup | CLI path |
+| --- | --- |
+| Zen installer | `~/Applications/Browser Use.app/Contents/MacOS/browser-use` |
+| `just install` | `/Applications/Browser Use.app/Contents/MacOS/browser-use` |
+| `just reload` or `just dev-cli` | `~/.local/bin/browser-use` |
+
+Expand `~` to your home directory in the client configuration. Reconnect
+the client after changing the CLI so it picks up new tools and schemas.
+
+### CLI examples
 
 ```bash
-just installer      # universal build/Install Browser Use.command
-just install        # release build -> /Applications/Browser Use.app + ~/.local/bin/browser-use
-just build          # release build only -> build/Browser Use.app
-just test           # cargo test + release bundle + app sanity checks
+browser-use status
+browser-use snap -i
+browser-use site-tool catalog
+browser-use --help
 ```
-
-To build the standalone installer, also install Node, web-ext and the
-opposite Mac Rust target with rustup on stable. On Apple silicon run
-`rustup target add --toolchain stable x86_64-apple-darwin`. On Intel use
-`aarch64-apple-darwin`. Run `scripts/test-installer.sh` after packaging to
-check the installer in a disposable home. `scripts/release.sh` packages the
-single executable in BrowserUse.zip.
-
-Dev loop:
-
-```bash
-just reload         # debug Rust + Swift build, restart Browser Use.app, wait for /health
-just dev-cli        # point ~/.local/bin/browser-use at target/debug/browser-use
-```
-
-Other recipes: `just verify`, `just verify-menu`, `just snapshot`, `just icons`, `just stop`, `just clean`.
-
-## Usage
-
-Launch the app (`open "/Applications/Browser Use.app"` or `just reload`), then point your MCP client at the bundled binary:
-
-```bash
-"/Applications/Browser Use.app/Contents/MacOS/browser-use"
-```
-
-### CLI
-
-```bash
-browser-use status                      # hub, browser connection, and open tabs
-browser-use secret                      # print/initialize the shared secret
-browser-use snap [-i] [-c]              # accessibility snapshot
-browser-use click <@ref|selector>       # click an element
-browser-use fill <@ref|selector> <text> # fill a field
-browser-use read [url]                  # read page as Markdown
-browser-use --help                      # full flags & options
-```
-
-## Layout
-
-- `rust/` — Core library (`secret`, `hub`, `peer`, `format`, `tools`, `mcp`, `cli`, `ffi`) + C-ABI header (`rust/include/browser_use.h`)
-- `macos/` — SwiftPM menu bar app (`Shell/`, `Kit/`, `DevTools/`, `BrowserUse/`) linking `libbrowser_use.a`
-## Firefox / Zen companion
-
-The standalone **Browser Use** add-on lives in `extension/`. It requires no
-Orange installation. When migrating, update or disable the old combined
-Orange first so two bridges do not compete for the hub. The new extension ID
-has separate storage, so pair it once even if Orange was already paired.
-
-1. With Node 20+ and web-ext installed, run `just extension` to produce
-   `build/browser-use.xpi`. For development, use **Load Temporary Add-on**
-   in `about:debugging#/runtime/this-firefox` and select the generated XPI.
-   Permanent installs on standard Firefox require signing.
-2. Launch Browser Use.app and run `browser-use secret`. Paste the setup
-   command into **Browser Use → Inspect → Console** in about:debugging.
-   Keep the secret private. The existing ~/.orange-mcp path and ORANGE_*
-   environment variables remain compatible.
-3. Check `browser-use status` and reload existing pages to inject the harness.
-   Run `just test-extension` for the companion tests.
 
 ## MCP workflows
 
@@ -154,7 +154,10 @@ has separate storage, so pair it once even if Orange was already paired.
   Put personal `.user.js` files in `~/.orange-mcp/userscripts/<hostname>/`
   and run `just ext` to open the personal build in Zen.
 
-Run `just test-firefox` on macOS for the end-to-end check. It uses web-ext,
-a temporary headless Firefox profile, an ephemeral hub, local fixture pages
-and an isolated routine directory. Set `FIREFOX_BIN` to override the default
-Firefox executable.
+## Repository layout
+
+- `rust/` contains the hub, MCP server, CLI and C interface.
+- `macos/` contains the Swift menu bar app and bundle scripts.
+- `extension/` contains the Firefox and Zen companion and its build tools.
+- `site-tools/` and `userscripts/` contain shared routines and automatic scripts.
+- `scripts/` contains the installer, smoke test and release packaging.
