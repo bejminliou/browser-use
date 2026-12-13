@@ -40,11 +40,13 @@ typed parameters, bounded waits and a predictable output. Use literal JavaScript
 only when necessary for extraction. Review it as executable code. Prefer compact
 structured results to large page dumps. Never interpolate arguments into code.
 
-A routine runs on demand. If a necessary event fires before invocation,
-document why a late check fails. Follow [the hook guide](../extension/SITE_HOOKS.md)
-for an exact-host document_start script. Test initial load, repeat navigation
-and history restore. Keep page-visible markers free of private data. Verify
-the actual target even if a marker says ready. Ship the updated XPI with the app.
+A routine runs on demand. For automatic behavior on each visit, follow the
+[userscript guide](../extension/SITE_HOOKS.md). Default to personal scripts in
+`~/.orange-mcp/userscripts/<hostname>/`. Use document-start for early events
+and document-end or document-idle for DOM changes. Verify fresh loads, repeat
+navigation, history restore and unrelated routes. Keep page-visible markers
+free of private data. Verify the actual target even if a marker says ready.
+Never include personal scripts in a shared release.
 
 ## 4. Prove the result
 

@@ -1,59 +1,94 @@
-# Early site scripts
+# Automatic userscripts
 
-Use a [site routine](../SITE_TOOLS.md) for an on-demand task. Add a hook only
-when the task depends on an event that may happen before a routine runs.
-Hooks ship in the extension and run automatically on matching documents.
-Saving a routine never installs a hook.
+Ask an agent working in this checkout to investigate a site and create a
+personal userscript. For example,
 
-## YouTube example
+> On example.org, find the reading width control and keep the wide option
+> selected on article pages. Create a personal Browser Use userscript. Verify
+> a reload and in-app navigation. Leave other sites and my existing tabs alone.
 
-[The navigation hook](src/site-hooks/www.youtube.com/navigation.js) loads at
-`document_start` on the top-level `https://www.youtube.com` origin. It observes
-YouTube’s navigation events before the first page scripts register listeners.
-It publishes two attributes on `<html>` that a routine can read even from
-an isolated content script.
+Use [the investigation playbook](../site-tools/AUTHORING.md) to establish the
+behavior first. Use a [site tool](../SITE_TOOLS.md) for an on-demand command.
+A userscript runs automatically in every matching top-level document, even
+when the MCP client and menu bar app are closed.
 
-| Attribute | Meaning |
-| --- | --- |
-| `data-browser-use-youtube-navigation` | `loading` during navigation, `ready` on finish, initial DOM parsing without a navigation, or back/forward cache restore |
-| `data-browser-use-youtube-revision` | Count of observed navigation starts in this document, initially zero |
+## Add a script
 
-For example, use this step before reading controls that can remain mounted
-during a video change.
+With Node 20+, web-ext and just installed, create a file such as
+`~/.orange-mcp/userscripts/example.org/reading-width.user.js`. The example
+below illustrates a site that exposes an article width CSS variable.
 
-```json
-{"action":"wait","selector":"html[data-browser-use-youtube-navigation='ready']","timeoutMs":3000,"optional":true}
+```js
+// ==UserScript==
+// @name Wider article columns
+// @match https://example.org/articles/*
+// @run-at document-end
+// @grant none
+// ==/UserScript==
+
+document.documentElement.style.setProperty("--article-width", "80ch");
 ```
 
-Check a target-specific condition as well. A ready signal cannot guarantee
-that async content has arrived. The attributes are page-visible, mutable
-and untrusted. The optional wait lets the routine keep working if a browser
-has an older extension, or YouTube changes its events. A workflow that
-requires a specific hook should report a missing marker clearly.
+From the repository root run `just userscripts` to validate, list and build
+`build/browser-use-personal.xpi`. Run `just install-userscripts` to rebuild and
+open the XPI in Zen. Approve the update to Browser Use, then open a fresh page.
+The add-on ID stays the same. No new pairing or second bridge is needed.
+The agent should verify the behavior through Browser Use MCP in an owned
+background tab, including reload, other routes and relevant SPA transitions.
 
-## Adding a hook
+- To change a script, edit it and rerun `just install-userscripts`.
+- To disable it, append `.disabled` to the filename and rebuild and install.
+  Re-enable by removing the suffix and repeating. Reload existing pages.
+  Removing code does not undo settings it already changed.
+- To restore the public version, install `build/browser-use.xpi` from
+  `just extension`. Public updates replace personal builds. Rebuild the
+  personal XPI against the updated checkout to restore your scripts.
+- Override the private source directory with `BROWSER_USE_USERSCRIPTS_DIR`.
+  Never distribute a personal XPI. Its JavaScript is readable in the archive.
 
-1. Record which event must be captured before the first snapshot. Check the
-   target origin, expected timing and lifecycle in a disposable test tab.
-2. Add a classic script under `extension/src/site-hooks/<exact-host>/<name>.js`.
-   Use an IIFE and guard both `window === window.top` and exact
-   `location.origin`, including the scheme and any nonstandard port. Use the
-   same hostname as the matching shared routine.
-3. Register it in `extension/src/manifest.json` with a literal HTTPS host,
-   `world: "MAIN"` and `run_at: "document_start"`. A narrow path is preferable
-   unless the site can enter the target route via same-document navigation
-   from other paths. Keep the top-level frame default.
-4. Keep observations minimal. Do not collect credentials, persist browsing
-   history, accept page commands, load remote code or perform unsolicited
-   mutations. Do not assume the root element exists at startup. Avoid page
-   global names and remove temporary listeners when they are no longer needed.
-5. Test origin and subframe rejection, initial load, SPA transitions and
-   restoration. From `extension/`, run `npm run check-hooks`, `npm test`
-   and `npm run lint`. The registration check also runs before packaging.
-6. Build with `just extension` at the repository root. Install the updated XPI,
-   open a fresh page and verify behavior through Browser Use. Existing pages
-   did not see the new hook at their original document start.
+## Supported format
 
-Review and distribute the hook and its consuming routine together. Shared
-routines ship with the native binary. Changes to early scripts require an
-extension update.
+Use one directory per exact lowercase HTTPS hostname and lowercase filenames
+such as `reading-width.user.js`. Use letters, digits, hyphens and underscores.
+Start the file with the header shown above. Include a name and one or more
+`@match` lines for paths on that host. The compiler also accepts optional
+`@version`, `@description` and `@grant none`. For local fixtures only, use
+`http://127.0.0.1:<port>/*` under `127.0.0.1/`. Every file targets one origin.
+
+| @run-at | Use |
+| --- | --- |
+| document-start | Install listeners before site scripts run. The root element may be absent. |
+| document-end | Work with the parsed DOM. Async controls may still be loading. |
+| document-idle | Default for nonurgent changes. |
+
+The builder emits a strict, function-scoped classic script and native MAIN
+world manifest entry. No runtime code download, browser storage or background
+evaluation is involved. There are no GM APIs, external dependencies via
+`@require`, subframe injection or privileged grants. Treat scripts as trusted
+code with access to the page. Review sources and keep secrets out of them.
+
+Path matching happens on document creation. For single-page apps, register
+on the necessary entry paths, re-check the current route on each transition
+and make changes idempotent. Prefer a site event or a bounded observer.
+Check existing Orange rules before moving a script to avoid duplicate effects.
+
+## Shared scripts
+
+Place reviewed portable files under `userscripts/<hostname>/` in this repo.
+The [YouTube script](../userscripts/www.youtube.com/navigation.user.js) is
+a working example. It marks loading and ready states in
+`data-browser-use-youtube-navigation` and counts SPA transitions in
+`data-browser-use-youtube-revision`. These page-visible markers are hints.
+Always verify the actual target before acting.
+
+The builder scans shared scripts first, then personal scripts only when
+requested. Duplicate paths fail. The source manifest is a template. Build
+and lint use temporary copies. For unpacked development, run
+`node extension/scripts/userscripts.mjs stage build/dev-addon` with a fresh
+destination, optionally appending `--personal`. Load its manifest in Zen.
+
+Run `just test-extension`, `just extension`, `(cd extension && npm run lint)`
+and `FIREFOX_BIN="/Applications/Zen Browser.app/Contents/MacOS/zen" just test-firefox`.
+Add tests for the actual site behavior, including wrong origins and repeated
+navigation. Distribute shared scripts with the XPI and any companion routines
+with the app.

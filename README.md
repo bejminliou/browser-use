@@ -125,7 +125,7 @@ has separate storage, so pair it once even if Orange was already paired.
 
 1. With Node 20+ and web-ext installed, run `just extension` to produce
    `build/browser-use.xpi`. For development, use **Load Temporary Add-on**
-   in `about:debugging#/runtime/this-firefox` and select `extension/src/manifest.json`.
+   in `about:debugging#/runtime/this-firefox` and select the generated XPI.
    Permanent installs on standard Firefox require signing.
 2. Launch Browser Use.app and run `browser-use secret`. Paste the setup
    command into **Browser Use → Inspect → Console** in about:debugging.
@@ -150,7 +150,9 @@ has separate storage, so pair it once even if Orange was already paired.
   `site-tool` CLI to discover, test and save workflows. Call
   `browser_site_tool` with `{"action":"guide"}` for an in-session example.
   See [authoring](site-tools/AUTHORING.md) to contribute shared routines
-  or [early scripts](extension/SITE_HOOKS.md) for document-start events.
+  or [userscripts](extension/SITE_HOOKS.md) for automatic page behavior.
+  Put personal `.user.js` files in `~/.orange-mcp/userscripts/<hostname>/`
+  and run `just install-userscripts` to open the personal build in Zen.
 
 Run `just test-firefox` on macOS for the end-to-end check. It uses web-ext,
 a temporary headless Firefox profile, an ephemeral hub, local fixture pages
