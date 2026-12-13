@@ -155,3 +155,22 @@ test('evaluate targets the same child in harness and both fallback worlds', asyn
     assert.equal(result.result, 42);
     assert.deepEqual(targets, [8, 8]);
 });
+
+test('wait for a known ref to disappear succeeds only when its document really disappeared', async () => {
+    let remove = false;
+    fixture((id, action, params, documents) => {
+        assert.equal(action, 'wait');
+        assert.equal(id, 9);
+        assert.equal(params.selector, '@e7');
+        if (remove) documents.pop();
+        throw new Error('Message port closed');
+    });
+    const selector = '@' + globalRef(tabId, 9, 'e7');
+    const params = { selector, state: 'detached' };
+    await assert.rejects(agent.page(tabId, 'wait', params), /Message port closed/);
+    remove = true;
+    const result = await agent.page(tabId, 'wait', params);
+    assert.equal(result.state, 'detached');
+    assert.equal(result.ok, true);
+    assert.throws(() => resolveRef(tabId, selector), /Unknown ref/);
+});

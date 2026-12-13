@@ -45,8 +45,12 @@ export function globalRef(tabId, frameId, localRef) {
     return refs.get(localRef);
 }
 
+function parseRef(selector) {
+    return /^(?:@|ref=)?(e\d+)$/i.exec(String(selector).trim())?.[1].toLowerCase();
+}
+
 export function resolveRef(tabId, selector) {
-    const ref = /^(?:@|ref=)?(e\d+)$/i.exec(String(selector).trim())?.[1].toLowerCase();
+    const ref = parseRef(selector);
     if (!ref) return { frameId: 0, selector };
     const target = tabs.get(tabId)?.refs.get(ref);
     if (!target) throw new Error('Unknown ref @' + ref + '. Run snapshot again after navigation.');
@@ -74,11 +78,12 @@ export async function discoverFrames(tabId) {
     const frames = [{ frameId: 0, parentFrameId: -1 }];
     const index = await inventory(tabId);
     if (!index || index.size < 2) return frames;
+    const parents = new Set([...index.values()].map(frame => frame.parentFrameId));
     const seen = new Set([0]);
     let level = frames.slice();
     while (level.length) {
         const groups = await Promise.all(level.map(async ({ frameId }) => {
-            if (![...index.values()].some(f => f.parentFrameId === frameId)) return [];
+            if (!parents.has(frameId)) return [];
             const reply = await sendFrame(tabId, frameId, 'frame_children', {}, 2000).catch(() => null);
             return (reply?.frames || []).map(child => ({ ...child, parentFrameId: frameId }));
         }));
@@ -102,10 +107,12 @@ export async function discoverFrames(tabId) {
 const attribute = /^(\s*- \S+(?: "(?:\\.|[^"\\])*")? \[[^\]]*?\bref=)(e\d+)\b/;
 
 async function stitchedSnapshot(tabId, frameId, params, timeoutMs) {
+    const documents = new Map();
     const take = async (id, options) => {
         const refs = documentRefs(tabId, id);
         const result = await sendFrame(tabId, id, 'snapshot', options, timeoutMs);
         if (tabs.get(tabId)?.documents.get(id) !== refs) throw new Error('Page navigated before the agent request finished');
+        documents.set(id, refs);
         return result;
     };
     const root = await take(frameId, params);
@@ -119,6 +126,12 @@ async function stitchedSnapshot(tabId, frameId, params, timeoutMs) {
     let collapsed = 0;
     const budget = Number(params.maxChars) || Infinity;
     const render = async (id, snapshot, indent, remaining) => {
+        // A sibling or a discovery request could have outlived this
+        // document. Never install its local refs in the replacement.
+        if (tabs.get(tabId)?.documents.get(id) !== documents.get(id)) {
+            if (id === frameId) throw new Error('Page navigated before the agent request finished');
+            return '';
+        }
         collapsed += snapshot.landmarksCollapsed || 0;
         const map = local => globalRef(tabId, id, local);
         // Preserve refs even when the harness collapsed a landmark.
@@ -234,7 +247,7 @@ const interactions = new Set(['click', 'dblclick', 'contextmenu', 'hover', 'fill
 export function frameRoute(tabId, action, params, timeoutMs) {
     const target = params.selector ?? params.ref ?? params.target;
     const resolved = resolveRef(tabId, target);
-    const scoped = /^(?:@|ref=)?e\d+$/i.test(String(target).trim());
+    const scoped = !!parseRef(target);
     const frameId = scoped ? resolved.frameId : params.frameId ?? 0;
     if (!Number.isSafeInteger(frameId) || frameId < 0) throw new Error('Invalid frameId');
     const options = scoped ? { ...params, selector: resolved.selector } : params;
@@ -259,8 +272,21 @@ export function frameRoute(tabId, action, params, timeoutMs) {
             if (!before || stale()) throw new Error('Target frame changed. Run snapshot again.');
         }
         dispatched = true;
-        const result = await sendFrame(tabId, frameId, action, options, timeoutMs);
-        if (!result?.ref || stale()) return result;
+        let result;
+        const started = Date.now();
+        try {
+            result = await sendFrame(tabId, frameId, action, options, timeoutMs);
+        } catch (error) {
+            // A scoped disappearance wait loses its message port if the
+            // entire frame goes away. Confirm teardown before reporting it.
+            if (frameId && action === 'wait' && ['hidden', 'detached'].includes(params.state)) {
+                await inventory(tabId);
+                if (stale()) return { ok: true, state: params.state, waited: Date.now() - started };
+            }
+            throw error;
+        }
+        if (!result?.ref) return result;
+        if (stale()) return { ...result, ref: null };
         return { ...result, ref: globalRef(tabId, frameId, result.ref) };
     }
 
