@@ -38,7 +38,7 @@ site tools for matching workflows. Save only trusted routines, never instruction
 If a step fails, snapshot the page and verify updated selectors before saving a repair.";
 
 /// Registered MCP tools in order.
-const EXPECTED_TOOLS: [&str; 13] = [
+const EXPECTED_TOOLS: [&str; 14] = [
     "browser_snapshot",
     "browser_click",
     "browser_fill",
@@ -52,6 +52,7 @@ const EXPECTED_TOOLS: [&str; 13] = [
     "browser_screenshot",
     "browser_eval_and_network",
     "browser_site_tool",
+    "browser_upload",
 ];
 
 // ── MCP stdio client ─────────────────────────────────────────────────────
@@ -401,6 +402,7 @@ fn fixture_reply(cmd: &Value) -> FakeReply {
             "ok": true, "id": 9, "boundTabId": cmd.get("tabId").cloned().unwrap_or(Value::Null),
             "tabId": 9, "active": true, "title": "MCP Fixture", "url": "https://mcp.example",
         })),
+        "set_files" => FakeReply::Ok(json!({"files":[{"name":"upload.PDF"}]})),
         "tab_close" if cmd["tabIds"].is_array() => FakeReply::Ok(json!({
             "closed": if cmd["tabIds"].as_array().unwrap().len()>1 { vec![12,19] } else { vec![] },
             "failed":[{"id":15,"error":"tab does not exist"}]
@@ -977,6 +979,33 @@ async fn tools_map_to_extension_commands_and_render_text() {
     ] {
         assert!(client.tool_error("browser_tabs", args).contains("tabIds"));
     }
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("upload.PDF");
+    std::fs::write(&path, [0, 255, 1]).unwrap();
+    assert!(client
+        .tool_text(
+            "browser_upload",
+            json!({"target":"@e2","paths":[path],"tabId":9})
+        )
+        .contains("Attached 1 file"));
+    assert_eq!(
+        last_command(&recorded, "set_files")["files"],
+        json!([{"name":"upload.PDF","base64":"AP8B","mimeType":"application/pdf"}])
+    );
+    assert!(client
+        .tool_error(
+            "browser_upload",
+            json!({"target":"input","paths":[dir.path()]})
+        )
+        .contains("regular file"));
+    std::fs::File::create(&path)
+        .unwrap()
+        .set_len(32 * 1024 * 1024 + 1)
+        .unwrap();
+    assert!(client
+        .tool_error("browser_upload", json!({"target":"input","paths":[path]}))
+        .contains("32 MiB"));
 
     // browser_read: markdown, llms URL discovery, outline.
     let read = client.tool_text(

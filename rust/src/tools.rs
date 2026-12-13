@@ -13,6 +13,8 @@
 //! embedded verbatim from the legacy interop surface so names, titles,
 //! descriptions and JSON Schemas stay byte-identical.
 
+mod upload;
+
 use serde_json::{json, Map, Value};
 
 use crate::format::{
@@ -67,7 +69,7 @@ pub fn tool_definitions() -> Value {
 }
 
 /// Tool names in `tools/list` order (1:1 with the legacy registrations).
-pub const TOOL_NAMES: [&str; 13] = [
+pub const TOOL_NAMES: [&str; 14] = [
     "browser_snapshot",
     "browser_click",
     "browser_fill",
@@ -81,6 +83,7 @@ pub const TOOL_NAMES: [&str; 13] = [
     "browser_screenshot",
     "browser_eval_and_network",
     "browser_site_tool",
+    "browser_upload",
 ];
 
 /// True when `name` is one of the registered tools.
@@ -113,6 +116,7 @@ pub async fn call_tool(
         "browser_read" => browser_read(peer, &args).await,
         "browser_screenshot" => browser_screenshot(peer, &args).await,
         "browser_eval_and_network" => browser_eval_and_network(peer, &args).await,
+        "browser_upload" => upload::upload(peer, &args).await,
         "browser_site_tool" => crate::site_tools::call(peer, args)
             .await
             .map(ToolResult::text)
@@ -2014,6 +2018,20 @@ const TOOL_DEFINITIONS_JSON: &str = r##"[
       },
       "required":["action"],
       "additionalProperties":false
+    },
+    "execution":{"taskSupport":"forbidden"}
+  },
+  {
+    "name":"browser_upload",
+    "title":"Attach local files",
+    "description":"Select local files in a file input or its wrapper. Hidden inputs work. Maximum 32 MiB combined. Only attach files authorized for this page.",
+    "inputSchema":{
+      "type":"object","required":["target","paths"],"additionalProperties":false,
+      "properties":{
+        "target":{"type":"string","minLength":1,"description":"@eN ref or CSS selector"},
+        "paths":{"type":"array","minItems":1,"maxItems":256,"items":{"type":"string","minLength":1}},
+        "tabId":{"type":"integer","minimum":1,"maximum":9007199254740991}
+      }
     },
     "execution":{"taskSupport":"forbidden"}
   }

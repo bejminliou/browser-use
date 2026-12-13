@@ -3619,6 +3619,29 @@
         return resultFor(el);
     }
 
+    function setFiles(target, files) {
+        const node = requireElement(target);
+        const selector = 'input[type="file"]';
+        const el = node.matches(selector) ? node :
+            (node.control?.matches(selector) ? node.control : node.querySelector(selector));
+        if (!el) throw new Error("Target has no file input");
+        if (!Array.isArray(files) || !files.length) throw new Error("No files supplied");
+        if (files.length > 1 && !el.multiple) throw new Error("Input accepts only one file");
+        const view = el.ownerDocument.defaultView;
+        const dt = new view.DataTransfer();
+        for (const { name, mimeType, base64 } of files) {
+            const binary = view.atob(base64);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
+            dt.items.add(new view.File([bytes], name, { type: mimeType }));
+        }
+        const setter = Object.getOwnPropertyDescriptor(view.HTMLInputElement.prototype, "files").set;
+        setter.call(el, dt.files);
+        const selected = Array.from(el.files, ({ name, type, size }) => ({ name, type, size }));
+        for (const type of ["input", "change"]) el.dispatchEvent(new view.Event(type, { bubbles: true }));
+        return resultFor(el, { files: selected });
+    }
+
     function fillAction(target, value, options = {}) {
         requireBase("fill");
         const el = requireElement(target);
@@ -3852,6 +3875,8 @@
                 return contextmenuAction(params.selector ?? params.ref ?? params.target, params.x, params.y, params);
             case "hover":
                 return hoverAction(params.selector ?? params.ref ?? params.target, params.x, params.y, params);
+            case "set_files":
+                return setFiles(params.selector, params.files);
             case "fill":
                 return fillAction(params.selector ?? params.ref ?? params.target, params.value ?? params.text, params);
             case "type":

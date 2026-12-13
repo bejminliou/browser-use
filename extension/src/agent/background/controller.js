@@ -563,6 +563,7 @@ export class AgentController {
             case "contextmenu":
             case "hover":
             case "drag":
+            case "set_files":
             case "fill":
             case "type":
             case "press":
