@@ -1,3 +1,10 @@
+// ==UserScript==
+// @name YouTube navigation readiness
+// @match https://www.youtube.com/*
+// @run-at document-start
+// @grant none
+// ==/UserScript==
+
 // A YouTube SPA transition can leave the previous video's controls in the
 // document after the URL changes. Signal the transition without collecting
 // page content, URLs, account information or video IDs.

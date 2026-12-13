@@ -158,3 +158,10 @@ check-site-tools:
     cd extension
     npm run check-hooks
     node --test test/site-tools.test.mjs
+
+# Include the user's private scripts in a separate companion build.
+userscripts:
+    node extension/scripts/userscripts.mjs build --personal
+
+install-userscripts: userscripts
+    open -a "Zen Browser" build/browser-use-personal.xpi

@@ -37,9 +37,44 @@ async fn firefox_roundtrip() {
     let src = dir.path().join("addon");
     let secret = format!("{:032x}", rand::random::<u128>());
     let (hub, port) = common::start_hub_with_secret(&secret).await;
-    assert!(Command::new("cp")
-        .args(["-R", "extension/src"])
+    let child = serve(
+        r#"<!doctype html>
+        <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'unsafe-inline'">
+        <title>Child</title><p>Inside iframe</p>
+        <input aria-label="Nickname" id="nickname">
+        <button onclick="this.textContent='Saved'">Confirm</button>"#
+            .into(),
+    )
+    .await;
+    let url = serve(format!(
+        r#"<!doctype html>
+        <script>document.documentElement.dataset.early = window.fixtureRuns || 0</script>
+        <title>Parent</title><h1>Top</h1>
+        <label id="picker">Upload<input type="file" hidden multiple
+            oninput="document.body.dataset.input=1"
+            onchange="document.body.dataset.count=this.files.length"></label>
+        <iframe width="550" height="300" src="{child}"></iframe>"#
+    ))
+    .await;
+    let scripts = dir.path().join("userscripts");
+    fs::create_dir_all(scripts.join("127.0.0.1")).unwrap();
+    fs::write(
+        scripts.join("127.0.0.1/early.user.js"),
+        format!(
+            r#"// ==UserScript==
+// @name Early injection
+// @match {url}*
+// @run-at document-start
+// ==/UserScript==
+window.fixtureRuns = (window.fixtureRuns || 0) + 1;"#
+        ),
+    )
+    .unwrap();
+    assert!(Command::new("node")
+        .args(["extension/scripts/userscripts.mjs", "stage"])
         .arg(&src)
+        .arg("--personal")
+        .env("BROWSER_USE_USERSCRIPTS_DIR", scripts)
         .status()
         .unwrap()
         .success());
@@ -83,24 +118,6 @@ async fn firefox_roundtrip() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     assert!(hub.is_extension_connected(), "addon not connected");
-    let child = serve(
-        r#"<!doctype html>
-        <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'unsafe-inline'">
-        <title>Child</title><p>Inside iframe</p>
-        <input aria-label="Nickname" id="nickname">
-        <button onclick="this.textContent='Saved'">Confirm</button>"#
-            .into(),
-    )
-    .await;
-    let url = serve(format!(
-        r#"<!doctype html>
-        <title>Parent</title><h1>Top</h1>
-        <label id="picker">Upload<input type="file" hidden multiple
-            oninput="document.body.dataset.input=1"
-            onchange="document.body.dataset.count=this.files.length"></label>
-        <iframe width="550" height="300" src="{child}"></iframe>"#
-    ))
-    .await;
     let mut client = McpClient::spawn(port, &secret);
     client.initialize();
     let mut call = |name: &str, args: Value| {
@@ -129,6 +146,21 @@ async fn firefox_roundtrip() {
     };
     let first = open();
     let second = open();
+    let early = json!({"tabId": first, "action":"evaluate",
+        "expression":"document.documentElement.dataset.early + ':' + window.fixtureRuns"});
+    assert!(call("browser_snapshot", json!({"tabId":first})).contains("Top"));
+    assert!(call("browser_eval_and_network", early.clone()).contains("1:1"));
+    call(
+        "browser_navigate",
+        json!({"action":"goto","tabId":second,"url":child}),
+    );
+    assert!(call("browser_snapshot", json!({"tabId":second})).contains("Title: Child"));
+    assert!(call(
+        "browser_eval_and_network",
+        json!({"tabId":second,"action":"evaluate",
+        "expression":"typeof window.fixtureRuns"})
+    )
+    .contains("undefined"));
     call(
         "browser_site_tool",
         json!({"action":"save","tool":{
@@ -146,6 +178,7 @@ async fn firefox_roundtrip() {
     assert!(
         call("browser_navigate", json!({"action":"reload","tabId":first})).contains("save_profile")
     );
+    assert!(call("browser_eval_and_network", early).contains("1:1"));
     let snap = call("browser_snapshot", json!({"tabId":first}));
     assert!(snap.contains("Nickname") && snap.contains("save_profile"));
     assert!(call(
@@ -184,6 +217,12 @@ async fn firefox_roundtrip() {
         "browser_fill",
         json!({"tabId":first,"target":target,"value":"Blue"}),
     );
+    assert!(call(
+        "browser_eval_and_network",
+        json!({"tabId":first,"action":"evaluate","frameId":frame,
+        "expression":"typeof window.fixtureRuns"})
+    )
+    .contains("undefined"));
     assert!(call("browser_eval_and_network",json!({"tabId":first,"action":"evaluate","frameId":frame,"expression":"document.querySelector('input').value"})).contains("Blue"));
     assert!(call("browser_read", json!({"tabId":first})).contains("Inside iframe"));
     assert!(call(

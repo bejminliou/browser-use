@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Browser Use",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Connect Firefox or Zen to your local Browser Use hub.",
   "browser_specific_settings": {
     "gecko": { "id": "browser-use@local", "strict_min_version": "128.0" }
@@ -22,12 +22,6 @@
       "run_at": "document_start",
       "world": "MAIN",
       "js": ["scripts/hooks/spoof.js", "agent/page/harness.js"]
-    },
-    {
-      "matches": ["https://www.youtube.com/*"],
-      "run_at": "document_start",
-      "world": "MAIN",
-      "js": ["site-hooks/www.youtube.com/navigation.js"]
     }
   ],
   "permissions": ["<all_urls>", "tabs", "storage", "cookies", "scripting", "webNavigation", "webRequest", "webRequestBlocking"]
