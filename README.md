@@ -147,8 +147,10 @@ has separate storage, so pair it once even if Orange was already paired.
 - **Tabs** — `browser_tabs` accepts `{"action":"close","tabIds":[12,15,19]}`.
   It reports missing tabs separately. Omit both ID fields to close the active tab.
 - **[Site routines](SITE_TOOLS.md)** — use `browser_site_tool` or the
-  `site-tool` CLI to save, list, run and delete local workflows. Matching
-  routines appear on snapshots and navigation results.
+  `site-tool` CLI to discover, test and save workflows. Call
+  `browser_site_tool` with `{"action":"guide"}` for an in-session example.
+  See [authoring](site-tools/AUTHORING.md) to contribute shared routines
+  or [early scripts](extension/SITE_HOOKS.md) for document-start events.
 
 Run `just test-firefox` on macOS for the end-to-end check. It uses web-ext,
 a temporary headless Firefox profile, an ephemeral hub, local fixture pages
