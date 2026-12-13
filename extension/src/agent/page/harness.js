@@ -17,13 +17,13 @@
     const HARNESS_VERSION = "4.0.0";
 
     // Re-injecting the current build into an already-upgraded tab must still
-    // announce readiness: utils/inject.js watches for `orange-agent-ready`,
+    // announce readiness: utils/inject.js watches for `browser-use-agent-ready`,
     // and silently returning here made a reloaded extension look dead until
     // the page itself navigated.  The installed dispatcher already is this
     // exact build, so announce it and keep the single listener.
     if (window.__agent && window.__agent.__harnessVersion === HARNESS_VERSION) {
         try {
-            window.postMessage({ origin: "orange-agent-ready", version: HARNESS_VERSION }, "*");
+            window.postMessage({ origin: "browser-use-agent-ready", version: HARNESS_VERSION }, "*");
         } catch {
             // Ignore.
         }
@@ -37,12 +37,12 @@
     const previousAgent = window.__agent || null;
     const previousWasHarness = !!(previousAgent && previousAgent.__harnessVersion);
     const BASE = previousWasHarness
-        ? (window.__orangeBaseAgent || previousAgent)
+        ? (window.__browserUseBaseAgent || previousAgent)
         : previousAgent;
 
     if (BASE && !previousWasHarness) {
         try {
-            Object.defineProperty(window, "__orangeBaseAgent", {
+            Object.defineProperty(window, "__browserUseBaseAgent", {
                 value: BASE,
                 configurable: true,
             });
@@ -57,13 +57,13 @@
     const HARNESS_SESSION = {};
 
     try {
-        window.__orangeHarnessSession = HARNESS_SESSION;
+        window.__browserUseHarnessSession = HARNESS_SESSION;
     } catch {
         // Ignore a page that made window non-extensible.
     }
 
     if (!BASE) {
-        console.warn("[orange] harness loaded without hooks/spoof.js; trusted input actions are unavailable");
+        console.warn("[Browser Use] harness loaded without hooks/spoof.js; trusted input actions are unavailable");
     }
 
     // ── Constants ────────────────────────────────────────────────────────
@@ -3292,7 +3292,7 @@
         }
 
         const before = location.href;
-        history.pushState({ __orange: Date.now() }, "", url);
+        history.pushState({ __browserUse: Date.now() }, "", url);
 
         window.dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
 
@@ -3975,7 +3975,7 @@
         } catch (error) {
             try {
                 window.postMessage({
-                    origin: "orange-agent-res",
+                    origin: "browser-use-agent-res",
                     id: data.id,
                     ok: false,
                     error: `Agent result could not be serialized: ${error.message}`,
@@ -3992,26 +3992,26 @@
     // A re-injected same-version build returns above, so only one live
     // dispatcher ever holds the current session token.
     window.addEventListener("message", async event => {
-        if (window.__orangeHarnessSession !== HARNESS_SESSION) return;
+        if (window.__browserUseHarnessSession !== HARNESS_SESSION) return;
         if (event.source && event.source !== window) return;
 
         const data = event.data;
         if (!data || typeof data !== "object") return;
-        if (data.origin !== "orange-agent-req" || data.id == null) return;
+        if (data.origin !== "browser-use-agent-req" || data.id == null) return;
 
         event.stopImmediatePropagation();
 
         try {
             const result = await run(data.action, data.params || {});
             respond({
-                origin: "orange-agent-res",
+                origin: "browser-use-agent-res",
                 id: data.id,
                 ok: true,
                 data: result === undefined ? null : result,
             });
         } catch (error) {
             respond({
-                origin: "orange-agent-res",
+                origin: "browser-use-agent-res",
                 id: data.id,
                 ok: false,
                 error: String(error && error.message ? error.message : error),
@@ -4123,12 +4123,12 @@
         try {
             window.__agent = Object.freeze(agent);
         } catch (error) {
-            console.warn("[orange] unable to expose the extended window.__agent", error);
+            console.warn("[Browser Use] unable to expose the extended window.__agent", error);
         }
     }
 
     try {
-        window.postMessage({ origin: "orange-agent-ready", version: HARNESS_VERSION }, "*");
+        window.postMessage({ origin: "browser-use-agent-ready", version: HARNESS_VERSION }, "*");
     } catch {
         // Ignore.
     }

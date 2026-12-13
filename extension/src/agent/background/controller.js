@@ -13,7 +13,7 @@ import * as Network from "./network.js";
 const PAGE_TIMEOUT = 120000;
 const NAVIGATION_TIMEOUT = 30000;
 
-const BOUND_TAB_STORAGE_KEY = "orange_bound_tab";
+const BOUND_TAB_STORAGE_KEY = "browser_use_bound_tab";
 
 // Read-only actions are safe to retry after activating a throttled background
 // tab.  Interactive actions are not retried: repeating a click or fill could

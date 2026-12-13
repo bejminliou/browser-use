@@ -1961,7 +1961,7 @@
         try {
             window.__agent = Object.freeze(agent);
         } catch (error) {
-            console.warn("[orange] unable to expose window.__agent", error);
+            console.warn("[Browser Use] unable to expose window.__agent", error);
         }
     }
 })();

@@ -295,7 +295,7 @@ export class BrowserUseBridge {
         socket.onclose = null;
 
         try {
-            socket.close(1000, "orange-bridge-restart");
+            socket.close(1000, "browser-use-bridge-restart");
         } catch {
             // Socket may already be closing/closed.
         }

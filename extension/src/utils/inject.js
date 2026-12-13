@@ -58,7 +58,7 @@ async function requestAgentPage(message) {
         pendingAgentRequests.set(id, { resolve, reject, timer });
 
         try {
-            window.postMessage({ origin: 'orange-agent-req', id, action, params }, '*');
+            window.postMessage({ origin: 'browser-use-agent-req', id, action, params }, '*');
         } catch (error) {
             clearTimeout(timer);
             pendingAgentRequests.delete(id);
@@ -94,12 +94,12 @@ window.addEventListener('message', (event) => {
     const data = event.data;
     if (!data || typeof data !== 'object') return;
 
-    if (data.origin === 'orange-agent-res' && data.id != null) {
+    if (data.origin === 'browser-use-agent-res' && data.id != null) {
         settleAgentPageResponse(data);
         return;
     }
 
-    if (data.origin === 'orange-agent-ready') {
+    if (data.origin === 'browser-use-agent-ready') {
         markHarnessReady(data.version);
         return;
     }
