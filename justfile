@@ -147,3 +147,14 @@ test-firefox:
 # Package the app and companion in one universal, double-clickable Bash installer.
 installer: build extension
     ./scripts/release.sh --installer
+
+# Check the embedded catalog independently of personal overrides.
+check-site-tools:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    sandbox="$(mktemp -d)"
+    trap 'rm -rf "$sandbox"' EXIT
+    ORANGE_SITE_TOOLS_DIR="$sandbox" cargo run --quiet --locked -- site-tool check
+    cd extension
+    npm run check-hooks
+    node --test test/site-tools.test.mjs

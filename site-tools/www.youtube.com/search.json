@@ -1,0 +1,17 @@
+{
+  "tools": [
+    {
+      "name": "youtube_search_results",
+      "match": ["https://www.youtube.com/results?*"],
+      "description": "List up to 20 loaded video results with titles, channels and clean links, without opening videos.",
+      "steps": [
+        {"action": "wait", "selector": "html[data-browser-use-youtube-navigation='ready']", "timeoutMs": 2500, "optional": true},
+        {"action": "wait", "selector": "ytd-video-renderer a#video-title", "timeoutMs": 8000}
+      ],
+      "output": {
+        "action": "evaluate",
+        "code": "const results = new Map(); for (const card of document.querySelectorAll('ytd-video-renderer')) { const link = card.querySelector('a#video-title'); if (!link?.href || !card.getClientRects().length) continue; const url = new URL(link.href); const id = url.searchParams.get('v'); if (url.origin !== location.origin || url.pathname !== '/watch' || !id) continue; results.set(id, {title: link.textContent.trim(), channel: card.querySelector('ytd-channel-name a')?.textContent.trim(), url: 'https://www.youtube.com/watch?v=' + encodeURIComponent(id)}); if (results.size >= 20) break; } return [...results.values()];"
+      }
+    }
+  ]
+}

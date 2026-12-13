@@ -1,0 +1,16 @@
+{
+  "tools": [
+    {
+      "name": "github_repo_readme",
+      "match": ["https://github.com/*/*"],
+      "description": "Read a repository's rendered README on its overview page without the surrounding GitHub navigation.",
+      "steps": [
+        {"action": "wait", "selector": "article.markdown-body", "timeoutMs": 4000}
+      ],
+      "output": {
+        "action": "evaluate",
+        "code": "const repo = document.querySelector('meta[name=octolytics-dimension-repository_nwo]')?.content; if (!repo || location.pathname.replace(/\\/$/, '') !== '/' + repo) throw Error('Open the repository overview first.'); const article = document.querySelector('article.markdown-body'); if (!article) throw Error('No README is visible.'); return article.innerText.trim();"
+      }
+    }
+  ]
+}

@@ -17,6 +17,7 @@ esac
 target="$other-apple-darwin"
 stage=$(mktemp -d build/installer.XXXXXX)
 trap 'rm -rf "$stage"' EXIT
+ORANGE_SITE_TOOLS_DIR="$stage/empty" target/release/browser-use site-tool check
 mkdir "$stage/files"
 app="$stage/files/Browser Use.app"
 ditto "build/Browser Use.app" "$app"

@@ -1,0 +1,17 @@
+{
+  "tools": [
+    {
+      "name": "youtube_watch_summary",
+      "match": ["https://www.youtube.com/watch?*"],
+      "description": "Read the current video's title, channel, visible description and playback position without changing playback.",
+      "steps": [
+        {"action": "wait", "selector": "html[data-browser-use-youtube-navigation='ready']", "timeoutMs": 2500, "optional": true},
+        {"action": "wait", "selector": "ytd-watch-flexy:not([hidden]) h1 yt-formatted-string", "timeoutMs": 8000}
+      ],
+      "output": {
+        "action": "evaluate",
+        "code": "const id = new URL(location.href).searchParams.get('v'); const root = document.querySelector('ytd-watch-flexy:not([hidden])'); if (!id || !root || root.getAttribute('video-id') !== id) throw Error('Video changed or not yet loaded. Retry after navigation.'); const text = s => root.querySelector(s)?.innerText?.trim(); const video = root.querySelector('video'); return {url: 'https://www.youtube.com/watch?v=' + encodeURIComponent(id), title: text('h1 yt-formatted-string'), channel: text('#owner ytd-channel-name a'), description: text('#description-inline-expander') || text('#description'), positionSeconds: video ? Math.floor(video.currentTime) : null};"
+      }
+    }
+  ]
+}
