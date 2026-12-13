@@ -21,7 +21,7 @@ Browser Use.app ── in-process hub ── ws://127.0.0.1:19455 ── Firefox
 ## Requirements
 
 - macOS 15+, Swift 6 (Xcode 16+)
-- Rust 1.80+ (`cargo`)
+- Rust 1.89+ (`cargo`)
 - [`just`](https://github.com/casey/just)
 - Firefox or Zen configured to connect over the local WebSocket protocol (`3.0.0`)
 
@@ -83,3 +83,24 @@ has separate storage, so pair it once even if Orange was already paired.
    environment variables remain compatible.
 3. Check `browser-use status` and reload existing pages to inject the harness.
    Run `just test-extension` for the companion tests.
+
+## MCP workflows
+
+- **Frames** — use `browser_snapshot` to see nested frames and act on their
+  tab-wide `@eN` refs. Scope snapshots and screenshots to a ref. For JavaScript
+  evaluation, use `frameId` from the iframe line. Restricted frames can remain
+  placeholders. After navigation take a new snapshot.
+- **Files** — `browser_upload` accepts `{"tabId":42,"target":"#picker","paths":["/tmp/report.pdf"]}`.
+  This selects files and dispatches input and change events. The page may upload
+  immediately. Only choose authorized files. The limit is 256 files and 32 MiB
+  combined.
+- **Tabs** — `browser_tabs` accepts `{"action":"close","tabIds":[12,15,19]}`.
+  It reports missing tabs separately. Omit both ID fields to close the active tab.
+- **[Site routines](SITE_TOOLS.md)** — use `browser_site_tool` or the
+  `site-tool` CLI to save, list, run and delete local workflows. Matching
+  routines appear on snapshots and navigation results.
+
+Run `just test-firefox` on macOS for the end-to-end check. It uses web-ext,
+a temporary headless Firefox profile, an ephemeral hub, local fixture pages
+and an isolated routine directory. Set `FIREFOX_BIN` to override the default
+Firefox executable.
