@@ -1,0 +1,44 @@
+{
+  "tools": [
+    {
+      "name": "youtube_ask_video",
+      "match": ["https://www.youtube.com/watch?*"],
+      "description": "Ask YouTube's AI assistant a question on an eligible watch page and return the response.",
+      "params": {
+        "question": {
+          "type": "string",
+          "required": true,
+          "description": "Question to ask about the current video"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "default": 30000,
+          "description": "Max milliseconds to wait for the AI response"
+        }
+      },
+      "steps": [
+        {"action": "wait", "selector": "html[data-browser-use-youtube-navigation='ready']", "timeoutMs": 2500, "optional": true},
+        {"action": "wait", "selector": "ytd-watch-flexy:not([hidden]) #actions", "timeoutMs": 8000},
+        {
+          "action": "evaluate",
+          "code": "const id = new URL(location.href).searchParams.get('v'); const root = document.querySelector('ytd-watch-flexy:not([hidden])'); if (!id || !root || root.getAttribute('video-id') !== id) throw Error('Video changed or not yet loaded. Retry after navigation.'); const panel = root.querySelector('ytd-engagement-panel-section-list-renderer[target-id=\"PAyouchat\"]'); const expanded = panel?.getAttribute('visibility') === 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED'; const askBtn = root.querySelector('#actions button[aria-label=\"Ask\"]'); if (!expanded && !askBtn) throw Error('Ask about this video is not available on this video.'); window.__buAskPrevTurns = root.querySelectorAll('ytd-engagement-panel-section-list-renderer[target-id=\"PAyouchat\"] yt-chat-user-turn-view-model').length; return {expanded, prevTurns: window.__buAskPrevTurns};"
+        },
+        {"action": "click", "target": "ytd-watch-flexy:not([hidden]) #actions button[aria-label='Ask']", "optional": true},
+        {"action": "wait", "selector": "ytd-watch-flexy:not([hidden]) ytd-engagement-panel-section-list-renderer[target-id='PAyouchat'][visibility='ENGAGEMENT_PANEL_VISIBILITY_EXPANDED'] yt-chat-input-view-model textarea", "timeoutMs": 8000},
+        {"action": "fill", "target": "ytd-watch-flexy:not([hidden]) ytd-engagement-panel-section-list-renderer[target-id='PAyouchat'] yt-chat-input-view-model textarea", "value": "", "optional": true},
+        {"action": "type", "target": "ytd-watch-flexy:not([hidden]) ytd-engagement-panel-section-list-renderer[target-id='PAyouchat'] yt-chat-input-view-model textarea", "value": "{{question}}", "delayMs": 0},
+        {"action": "wait", "selector": "ytd-watch-flexy:not([hidden]) ytd-engagement-panel-section-list-renderer[target-id='PAyouchat'] yt-chat-input-view-model button[aria-label='Send']:not([disabled])", "timeoutMs": 5000},
+        {"action": "click", "target": "ytd-watch-flexy:not([hidden]) ytd-engagement-panel-section-list-renderer[target-id='PAyouchat'] yt-chat-input-view-model button[aria-label='Send']"},
+        {
+          "action": "evaluate",
+          "timeoutMs": "{{timeoutMs}}",
+          "code": "const prevTurns = Number(window.__buAskPrevTurns || 0); const root = document.querySelector('ytd-watch-flexy:not([hidden])'); const panel = root?.querySelector('ytd-engagement-panel-section-list-renderer[target-id=\"PAyouchat\"]'); const sec = panel?.querySelector('[data-target-id=\"youchat_messages_section\"]'); const contents = sec?.querySelector('#contents'); if (!contents) throw Error('Ask panel messages container not found.'); const deadline = Date.now() + 55000; let lastText = ''; let stableTicks = 0; let noMarkdownTicks = 0; while (Date.now() < deadline) { const turns = contents.querySelectorAll('yt-chat-user-turn-view-model'); const busy = sec.getAttribute('aria-busy') === 'true' || !!sec.querySelector('lottie-component'); if (turns.length > prevTurns && !busy) { const lastTurn = turns[turns.length - 1]; let node = lastTurn; while (node.parentElement && node.parentElement !== contents) node = node.parentElement; let next = node.nextElementSibling; let md = null; let fallbackText = ''; while (next) { const found = next.querySelector('you-chat-item-view-model markdown-div'); if (found) { md = found; break; } const t = (next.innerText || next.textContent || '').trim(); if (t && !fallbackText) fallbackText = t; next = next.nextElementSibling; } const text = (md?.innerText || md?.textContent || '').trim(); if (text) { if (text === lastText) { stableTicks++; if (stableTicks >= 2) return true; } else { lastText = text; stableTicks = 0; } } else if (fallbackText) { noMarkdownTicks++; if (noMarkdownTicks >= 20) throw Error(fallbackText); } } await new Promise(r => setTimeout(r, 150)); } throw Error('Timed out waiting for Ask response.');"
+        }
+      ],
+      "output": {
+        "action": "evaluate",
+        "code": "const id = new URL(location.href).searchParams.get('v'); const root = document.querySelector('ytd-watch-flexy:not([hidden])'); if (!id || !root || root.getAttribute('video-id') !== id) throw Error('Video changed or not yet loaded. Retry after navigation.'); const panel = root.querySelector('ytd-engagement-panel-section-list-renderer[target-id=\"PAyouchat\"][visibility=\"ENGAGEMENT_PANEL_VISIBILITY_EXPANDED\"]'); const contents = panel?.querySelector('[data-target-id=\"youchat_messages_section\"] #contents'); if (!contents) throw Error('Ask about this video panel is not open.'); const turns = contents.querySelectorAll('yt-chat-user-turn-view-model'); if (!turns.length) throw Error('No question found in Ask panel.'); const lastTurn = turns[turns.length - 1]; let node = lastTurn; while (node.parentElement && node.parentElement !== contents) node = node.parentElement; let next = node.nextElementSibling; let answerEl = null; let followUps = []; while (next) { if (!answerEl) answerEl = next.querySelector('you-chat-item-view-model markdown-div'); const chips = next.querySelectorAll('you-chat-chips-data button'); if (chips.length) followUps = Array.from(chips).map(c => (c.innerText || c.textContent || '').trim()).filter(Boolean); next = next.nextElementSibling; } const answer = (answerEl?.innerText || answerEl?.textContent || '').trim(); if (!answer) throw Error('No AI response found for the latest question.'); return {url: 'https://www.youtube.com/watch?v=' + encodeURIComponent(id), title: (root.querySelector('h1 yt-formatted-string')?.innerText || root.querySelector('h1 yt-formatted-string')?.textContent || '').trim() || null, question: (lastTurn.innerText || lastTurn.textContent || '').trim(), answer, followUps};"
+      }
+    }
+  ]
+}

@@ -386,3 +386,67 @@ fn promote_offline_without_overwriting_or_crossing_host_boundaries() {
     assert_eq!(fs::read_to_string(published).unwrap(), "keep");
     assert!(!dir.join(".browser-use/secret").exists());
 }
+
+#[tokio::test]
+async fn youtube_ask_and_transcript_bundled_catalog_checks() {
+    let dir = tempfile::tempdir().unwrap();
+    std::env::set_var("BROWSER_USE_SITE_TOOLS_DIR", dir.path());
+    let server = TestServer::start().await;
+    let peer = PeerClient::new(server.port, test_secret());
+    server.extension.set_handler(|msg| {
+        if msg["cmd"]["action"] == "url" {
+            return FakeReply::Ok(
+                json!({"tabId": 9, "url": "https://www.youtube.com/results?search_query=test"}),
+            );
+        }
+        FakeReply::Ok(json!({"ok": true}))
+    });
+
+    for (name, file) in [
+        ("youtube_ask_video", "www.youtube.com/ask.json"),
+        (
+            "youtube_video_transcript",
+            "www.youtube.com/transcript.json",
+        ),
+    ] {
+        let info: Value = serde_json::from_str(
+            &call(&peer, json!({"action": "inspect", "name": name}))
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(info["source"], "bundled");
+        assert_eq!(info["file"], file);
+        let listed = call(
+            &peer,
+            json!({"action": "list", "url": "https://www.youtube.com/watch?v=fixture"}),
+        )
+        .await
+        .unwrap();
+        assert!(listed.contains(name));
+    }
+
+    let missing_q = call(
+        &peer,
+        json!({"action": "run", "name": "youtube_ask_video", "tabId": 9}),
+    )
+    .await
+    .unwrap_err();
+    assert!(missing_q.contains("Missing required parameter question"));
+
+    let wrong_route = call(
+        &peer,
+        json!({"action": "run", "name": "youtube_ask_video", "tabId": 9, "args": {"question": "What?"}}),
+    )
+    .await
+    .unwrap_err();
+    assert!(wrong_route.contains("does not match current URL"));
+
+    let wrong_transcript_route = call(
+        &peer,
+        json!({"action": "run", "name": "youtube_video_transcript", "tabId": 9}),
+    )
+    .await
+    .unwrap_err();
+    assert!(wrong_transcript_route.contains("does not match current URL"));
+}
