@@ -132,3 +132,10 @@ stop:
 clean:
     swift package --package-path macos clean
     rm -rf build macos/.build
+
+# Standalone Firefox / Zen companion. Requires Node and web-ext.
+extension:
+    cd extension && npm run build
+
+test-extension:
+    cd extension && npm test

@@ -75,7 +75,7 @@ struct DashboardWindow: View {
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                     HStack(spacing: 8) {
-                        Text(model.extensionConnected ? "Gecko Orange \(model.extensionVersion)" : "Extension not connected")
+                        Text(model.extensionConnected ? "Browser Use \(model.extensionVersion)" : "Extension not connected")
                         if let updated = model.lastUpdated {
                             Text("·")
                             Text("Updated \(updated.formatted(date: .omitted, time: .standard))")
@@ -139,7 +139,7 @@ struct DashboardWindow: View {
             Label("Finish connecting Zen", systemImage: "wand.and.stars")
                 .font(.headline)
 
-            Text("In Zen open **about:debugging → This Firefox → Gecko Orange → Inspect → Console**, then paste the setup command. The extension reconnects automatically.")
+            Text("In Zen open **about:debugging → This Firefox → Browser Use → Inspect → Console**, then paste the setup command. The extension reconnects automatically.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -212,7 +212,7 @@ struct DashboardWindow: View {
                 } description: {
                     Text(model.extensionConnected
                          ? "Open a tab in Zen, or clear the search."
-                         : "Connect the Gecko Orange extension to list tabs here.")
+                         : "Connect the Browser Use extension to list tabs here.")
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {

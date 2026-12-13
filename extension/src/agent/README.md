@@ -1,4 +1,4 @@
-# `agent/` — agent-browser primitives for Gecko Orange
+# `agent/` — agent-browser primitives for Browser Use
 
 A Firefox/Zen (MV2) port of the agent-browser primitives: durable `@eN`
 refs, DOM accessibility snapshots, blocker hit-testing, delta snapshots,
@@ -28,77 +28,6 @@ and breaks `<script type="importmap">` on sites such as GitHub.
 ## Messaging
 
 ```
-Client.agent(action, params)        page scripts / console
-        │  window.postMessage({origin:'client'})
-        ▼
-utils/background.js Process          { type: 'agent', data: { cmd } }
-        ▼
-AgentController.execute(tabId, cmd)
-        │  browser.tabs.sendMessage({ target: 'agent-page' })
-        ▼
-utils/inject.js                      window.postMessage({origin:'orange-agent-req'})
-        ▼
-agent/page/harness.js  →  window.__agent.*
-        ▲
-        └── {origin:'orange-agent-res', id, ok, data} resolves the sendMessage
-```
-
-External callers (palette, sidebar, automations, MCP) can skip `Process`:
-
-```js
-browser.runtime.sendMessage({ type: 'agent-command', tabId, cmd: { action: 'snapshot' } });
-```
-
-## Usage
-
-```js
-// full snapshot (content + refs)
-const snap = await Client.agent('snapshot', { interactive: false, urls: true });
-
-// compact interactive snapshot, then act by durable ref
-const compact = await Client.snap({ interactive: true, compact: true });
-await Client.agent('click', { selector: '@e4' });
-
-// delta snapshots
-await Client.agent('snapshot', { interactive: true });
-const delta = await Client.agent('snapshot', { interactive: true, delta: true });
-
-// reader
-await Client.read({ url: 'https://docs.example.com/guide', outline: true });
-await Client.read({ llms: 'index' });
-
-// filter: plain text, a /wrapped/ regex, or an unwrapped alternative such as
-// "Fluff & Tuff|KONG" (matched case-insensitively). Heading sections are kept
-// when a heading matches; otherwise matching blocks/rows are kept.
-await Client.read({ filter: 'Fluff & Tuff|KONG' });
-
-// snapshot budget: page chrome (nav/header/footer/aside) is trimmed first,
-// so the budget reaches the main content. Main is never collapsed.
-await Client.agent('snapshot', { interactive: true, maxChars: 12000 });
-
-// annotated screenshot (red boxes + numbered badges, cleaned up afterwards)
-const shot = await Client.agent('screenshot', { annotate: true });
-
-// network
-await Client.agent('requests', { clear: true });
-await Client.agent('route', {
-    urlPattern: '/api/items',
-    body: { mocked: true },
-    contentType: 'application/json',
-});
-```
-
-## Command reference
-
-| Group | Actions |
-| --- | --- |
-| Navigation / tabs | `navigate`, `back`, `forward`, `reload`, `tab_list`, `tab_new`, `tab_switch`, `tab_close`, `tab_bind`, `url`, `title` |
-| Perception | `snapshot`, `diff_snapshot`, `screenshot`, `read` |
-| Interaction | `click`, `dblclick`, `contextmenu`, `hover`, `drag`, `fill`, `type`, `press`, `check`, `uncheck`, `select`, `scroll`, `focus`, `blur`, `wait`, `locate` |
-| State / network | `evaluate`, `cookies_get`, `cookies_set`, `storage_get`, `storage_set`, `requests`, `route`, `unroute` |
-
-`locate` strategies: `role`, `text`, `label`, `placeholder`, `alt`, `title`, `testid`.
-`press` accepts key chords such as `Control+a`, `Meta+Shift+p`, `Alt+Enter`.
 
 Refs are durable per document: the same DOM node keeps the same `@eN` across
 snapshots. A detached ref is recovered by a unique `(role, name)` match, or
@@ -111,15 +40,15 @@ raises a stale-ref error asking for a fresh snapshot.
 Configuration lives in `browser.storage.local`:
 
 ```js
-{ orange_bridge: { enabled: true, url: 'ws://127.0.0.1:19455', secret: '<token>' } }
+{ browser_use_bridge: { enabled: true, url: 'ws://127.0.0.1:19455', secret: '<token>' } }
 ```
 
 From `about:debugging` → Inspect (background console):
 
 ```js
-OrangeBridge.status();
-await OrangeBridge.setSecret('<token>'); // persists + reconnects
-OrangeBridge.reconnect();
+BrowserUseBridge.status();
+await BrowserUseBridge.setSecret('<token>'); // persists + reconnects
+BrowserUseBridge.reconnect();
 ```
 
 The extension sends `{ type: 'hello', secret, client, version, userAgent }` on
@@ -127,7 +56,7 @@ open and processes `{ type: 'cmd', id, tabId, cmd }` only after
 `{ type: 'hello_ok' }`. Responses are
 `{ type: 'res', id, ok, result }` or `{ type: 'res', id, ok: false, error }`.
 A close with `4001` pauses reconnection until the config changes or
-`OrangeBridge.reconnect()` is called. A close with `4002` means another
+`BrowserUseBridge.reconnect()` is called. A close with `4002` means another
 browser instance won the hub; that instance also stays idle instead of
 starting a reconnect ping-pong. Reconnect backoff is
 `500ms → 1000ms → 2000ms → 2500ms` (capped).
@@ -136,8 +65,6 @@ When a command resolves a tab it becomes the sticky bound tab, so the
 user's later tab switches do not redirect the agent. The first command
 without a `tabId` adopts the active tab; `tab_new` / `tab_switch` /
 `tab_bind` also set it. Use `tab_bind` with a numeric id to pin and with
-`null` to unpin. Palette submissions are forwarded to the daemon as
-`{ type: 'event', event: 'palette_message', text, tabId }`.
 
 ## Notes
 

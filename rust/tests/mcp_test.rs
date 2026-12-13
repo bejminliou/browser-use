@@ -723,7 +723,7 @@ async fn hub_without_extension_reports_extension_not_connected() {
     let text = client.tool_error("browser_snapshot", json!({}));
     assert!(text.starts_with("Error: "), "text: {text}");
     assert!(
-        text.contains("Gecko Orange extension is not connected to ws://127.0.0.1:"),
+        text.contains("Browser Use extension is not connected to ws://127.0.0.1:"),
         "text: {text}"
     );
     assert!(text.contains("browser-use secret"), "text: {text}");

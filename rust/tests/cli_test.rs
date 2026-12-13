@@ -1,5 +1,5 @@
 //! CLI integration tests: spawn the real `browser-use` binary against a
-//! real in-process hub plus a fake Gecko Orange extension, and assert the
+//! real in-process hub plus a fake Browser Use extension, and assert the
 //! legacy flags, wire payloads, output formatting and exit codes.
 //!
 //! Ported from the legacy `test/cli.test.ts`. Every hub binds an ephemeral
@@ -140,7 +140,7 @@ async fn help_version_and_unknown_command_contract() {
     help.assert_stderr_empty();
     assert!(
         help.stdout
-            .starts_with("browser-use 0.1.0 — Gecko Orange bridge\n\nUsage:\n"),
+            .starts_with("browser-use 0.1.0 — Browser Use bridge\n\nUsage:\n"),
         "unexpected help header: {:?}",
         help.stdout
     );
@@ -228,8 +228,8 @@ async fn secret_prints_the_legacy_block_and_rejects_arguments() {
         "Secret: {TEST_SECRET}\n\
          Source: ORANGE_SECRET\n\
          \n\
-         Paste this once into Zen (about:debugging -> Gecko Orange -> Inspect -> Console):\n\
-         await OrangeBridge.setSecret(\"{TEST_SECRET}\")\n"
+         Paste this once into Zen (about:debugging -> Browser Use -> Inspect -> Console):\n\
+         await BrowserUseBridge.setSecret(\"{TEST_SECRET}\")\n"
     );
     assert_eq!(output.stdout, expected);
 
@@ -295,7 +295,7 @@ async fn status_unauthorized_reports_the_secret_mismatch() {
         output.stdout
     );
     assert!(output.stdout.contains(
-        "Run 'browser-use secret' and paste the OrangeBridge.setSecret(...) line into Zen again."
+        "Run 'browser-use secret' and paste the BrowserUseBridge.setSecret(...) line into Zen again."
     ));
 }
 

@@ -310,7 +310,7 @@ enum ExtensionControl {
     Abort,
 }
 
-/// A minimal Gecko Orange background page: connects to `ws://<port>/` with an
+/// A minimal Browser Use background page: connects to `ws://<port>/` with an
 /// extension Origin, authenticates with `hello`, auto-answers `cmd` frames and
 /// replies to JSON pings.
 ///

@@ -265,7 +265,7 @@ pub async fn load_secret() -> Result<String, SecretError> {
 ///
 /// `source` is `"environment"` when `ORANGE_SECRET` supplied the value, else
 /// the absolute secret file path as a string.
-/// `setup_command` is `await OrangeBridge.setSecret(<json string>)`.
+/// `setup_command` is `await BrowserUseBridge.setSecret(<json string>)`.
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SecretInfo {
@@ -284,7 +284,7 @@ pub async fn load_secret_info() -> Result<SecretInfo, SecretError> {
     };
     let quoted = serde_json::to_string(&secret)
         .map_err(|error| SecretError::new(format!("Unable to encode secret: {error}")))?;
-    let setup_command = format!("await OrangeBridge.setSecret({quoted})");
+    let setup_command = format!("await BrowserUseBridge.setSecret({quoted})");
     Ok(SecretInfo {
         secret,
         source,

@@ -1,4 +1,4 @@
-// agent/page/harness.js — MAIN-world agent primitives for Gecko Orange.
+// agent/page/harness.js — MAIN-world agent primitives for Browser Use.
 //
 // This file is intentionally a CLASSIC script: no import/export statements and
 // no `type="module"`.  It is injected at document_start directly after

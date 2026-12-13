@@ -312,7 +312,7 @@ impl HubShared {
 
     fn extension_not_connected_message(&self) -> String {
         format!(
-            "Gecko Orange extension is not connected to ws://{HUB_HOST}:{}. \
+            "Browser Use extension is not connected to ws://{HUB_HOST}:{}. \
              Make sure Zen is open and the secret matches ('browser-use secret').",
             self.port()
         )

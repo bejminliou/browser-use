@@ -408,7 +408,7 @@ fn ffi_c_abi_round_trip() {
     assert_eq!(info["secret"], json!(TEST_SECRET));
     assert_eq!(info["source"], json!("environment"));
     let expected_setup = format!(
-        "await OrangeBridge.setSecret({})",
+        "await BrowserUseBridge.setSecret({})",
         serde_json::to_string(TEST_SECRET).expect("serialize test secret")
     );
     assert_eq!(info["setupCommand"], json!(expected_setup));

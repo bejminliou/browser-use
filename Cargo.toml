@@ -2,7 +2,7 @@
 name = "browser-use"
 version = "0.1.0"
 edition = "2021"
-description = "Localhost WebSocket bridge and stdio MCP server for the Gecko Orange Firefox/Zen extension"
+description = "Localhost WebSocket bridge and stdio MCP server for the Browser Use Firefox/Zen extension"
 license = "MIT"
 readme = "README.md"
 
@@ -16,6 +16,7 @@ name = "browser-use"
 path = "rust/src/main.rs"
 
 [dependencies]
+base64 = "0.22"
 tokio = { version = "1.43", features = ["rt-multi-thread", "macros", "net", "io-util", "io-std", "time", "sync", "fs", "signal"] }
 hyper = { version = "1.5", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }

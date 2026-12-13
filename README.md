@@ -66,3 +66,20 @@ browser-use --help                      # full flags & options
 
 - `rust/` — Core library (`secret`, `hub`, `peer`, `format`, `tools`, `mcp`, `cli`, `ffi`) + C-ABI header (`rust/include/browser_use.h`)
 - `macos/` — SwiftPM menu bar app (`Shell/`, `Kit/`, `DevTools/`, `BrowserUse/`) linking `libbrowser_use.a`
+## Firefox / Zen companion
+
+The standalone **Browser Use** add-on lives in `extension/`. It requires no
+Orange installation. When migrating, update or disable the old combined
+Orange first so two bridges do not compete for the hub. The new extension ID
+has separate storage, so pair it once even if Orange was already paired.
+
+1. With Node 20+ and web-ext installed, run `just extension` to produce
+   `build/browser-use.xpi`. For development, use **Load Temporary Add-on**
+   in `about:debugging#/runtime/this-firefox` and select `extension/src/manifest.json`.
+   Permanent installs on standard Firefox require signing.
+2. Launch Browser Use.app and run `browser-use secret`. Paste the setup
+   command into **Browser Use → Inspect → Console** in about:debugging.
+   Keep the secret private. The existing ~/.orange-mcp path and ORANGE_*
+   environment variables remain compatible.
+3. Check `browser-use status` and reload existing pages to inject the harness.
+   Run `just test-extension` for the companion tests.

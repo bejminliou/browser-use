@@ -141,7 +141,7 @@ async fn creates_0600_secret_inside_0700_directory_and_is_stable() {
     assert_eq!(
         info.setup_command,
         format!(
-            "await OrangeBridge.setSecret({})",
+            "await BrowserUseBridge.setSecret({})",
             serde_json::to_string(&secret).unwrap()
         )
     );
@@ -261,7 +261,7 @@ async fn orange_secret_overrides_disk_and_never_creates_the_file() {
     assert!(info.source != secret_path().display().to_string());
     assert_eq!(
         info.setup_command,
-        "await OrangeBridge.setSecret(\"env-secret-123\")"
+        "await BrowserUseBridge.setSecret(\"env-secret-123\")"
     );
 
     // The legacy implementation trims the environment value.

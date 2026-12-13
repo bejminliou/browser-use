@@ -84,7 +84,7 @@ struct GeneralSettings: View {
                     Spacer()
                 }
 
-                Text("MCP clients use this port too. The default is 19455. Changing it restarts the in-process hub; Zen's orange_bridge.url must match it.")
+                Text("MCP clients use this port too. The default is 19455. Changing it restarts the in-process hub; Zen's browser_use_bridge.url must match it.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -199,7 +199,7 @@ struct ConnectionSettings: View {
                     Spacer()
                 }
 
-                Text("Paste the setup command once into Zen: about:debugging → This Firefox → Gecko Orange → Inspect → Console.")
+                Text("Paste the setup command once into Zen: about:debugging → This Firefox → Browser Use → Inspect → Console.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

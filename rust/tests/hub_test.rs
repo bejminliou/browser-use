@@ -418,7 +418,7 @@ async fn send_waits_for_a_reconnecting_extension_then_errors_actionably() {
         .unwrap_err();
     assert!(error
         .message
-        .contains("Gecko Orange extension is not connected"));
+        .contains("Browser Use extension is not connected"));
     assert!(error
         .message
         .contains(&format!("ws://127.0.0.1:{empty_port}")));

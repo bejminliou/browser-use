@@ -5,23 +5,23 @@
 // ws://127.0.0.1:19455.  The daemon authenticates with a shared secret and
 // forwards commands straight into AgentController.execute().
 //
-// Configuration lives in browser.storage.local under `orange_bridge`:
+// Configuration lives in browser.storage.local under `browser_use_bridge`:
 //
 //   { enabled: true, url: 'ws://127.0.0.1:19455', secret: '<token>' }
 //
 // From about:debugging -> Inspect (background console):
 //
-//   await OrangeBridge.setSecret('<token>')   // persists + reconnects
-//   OrangeBridge.status()
-//   OrangeBridge.reconnect()
+//   await BrowserUseBridge.setSecret('<token>')   // persists + reconnects
+//   BrowserUseBridge.status()
+//   BrowserUseBridge.reconnect()
 //
 // Zero dependencies: uses the WebSocket global provided by the platform.
 
 import { AgentController } from "./controller.js";
 
-const STORAGE_KEY = "orange_bridge";
+const STORAGE_KEY = "browser_use_bridge";
 const PROTOCOL_VERSION = "3.0.0";
-const CLIENT_NAME = "gecko-orange";
+const CLIENT_NAME = "browser-use";
 
 const DEFAULT_CONFIG = Object.freeze({
     enabled: true,
@@ -71,7 +71,7 @@ function userAgent() {
     }
 }
 
-export class OrangeBridge {
+export class BrowserUseBridge {
     static started = false;
     static config = { ...DEFAULT_CONFIG };
 
@@ -97,116 +97,116 @@ export class OrangeBridge {
     // ── Lifecycle ────────────────────────────────────────────────────────
 
     static async start() {
-        if (OrangeBridge.started) return OrangeBridge.status();
+        if (BrowserUseBridge.started) return BrowserUseBridge.status();
 
-        OrangeBridge.started = true;
-        OrangeBridge.lastReplacedAt = 0;
+        BrowserUseBridge.started = true;
+        BrowserUseBridge.lastReplacedAt = 0;
 
         try {
-            browser.storage.onChanged.addListener(OrangeBridge.onStorageChanged);
+            browser.storage.onChanged.addListener(BrowserUseBridge.onStorageChanged);
         } catch (error) {
-            OrangeBridge.lastError = `storage listener unavailable: ${error.message}`;
+            BrowserUseBridge.lastError = `storage listener unavailable: ${error.message}`;
         }
 
-        await OrangeBridge.loadConfig();
+        await BrowserUseBridge.loadConfig();
 
-        OrangeBridge.debug("start", {
-            url: OrangeBridge.config.url,
-            enabled: OrangeBridge.config.enabled,
-            hasSecret: !!OrangeBridge.config.secret,
+        BrowserUseBridge.debug("start", {
+            url: BrowserUseBridge.config.url,
+            enabled: BrowserUseBridge.config.enabled,
+            hasSecret: !!BrowserUseBridge.config.secret,
         });
 
-        if (OrangeBridge.config.enabled) OrangeBridge.connect();
+        if (BrowserUseBridge.config.enabled) BrowserUseBridge.connect();
 
-        return OrangeBridge.status();
+        return BrowserUseBridge.status();
     }
 
     static stop() {
-        OrangeBridge.started = false;
+        BrowserUseBridge.started = false;
 
         try {
-            browser.storage.onChanged.removeListener(OrangeBridge.onStorageChanged);
+            browser.storage.onChanged.removeListener(BrowserUseBridge.onStorageChanged);
         } catch {
             // Ignore.
         }
 
-        OrangeBridge.clearReconnect();
-        OrangeBridge.paused = false;
-        OrangeBridge.shutdownSocket();
+        BrowserUseBridge.clearReconnect();
+        BrowserUseBridge.paused = false;
+        BrowserUseBridge.shutdownSocket();
 
-        OrangeBridge.debug("stopped");
-        return OrangeBridge.status();
+        BrowserUseBridge.debug("stopped");
+        return BrowserUseBridge.status();
     }
 
     static async reconnect() {
-        OrangeBridge.clearReconnect();
-        OrangeBridge.paused = false;
-        OrangeBridge.warningShown = false;
-        OrangeBridge.replacedWarningShown = false;
-        OrangeBridge.lastReplacedAt = 0;
-        OrangeBridge.attempts = 0;
+        BrowserUseBridge.clearReconnect();
+        BrowserUseBridge.paused = false;
+        BrowserUseBridge.warningShown = false;
+        BrowserUseBridge.replacedWarningShown = false;
+        BrowserUseBridge.lastReplacedAt = 0;
+        BrowserUseBridge.attempts = 0;
 
-        if (!OrangeBridge.started) {
-            await OrangeBridge.start();
-            return OrangeBridge.status();
+        if (!BrowserUseBridge.started) {
+            await BrowserUseBridge.start();
+            return BrowserUseBridge.status();
         }
 
-        await OrangeBridge.loadConfig();
-        OrangeBridge.shutdownSocket();
+        await BrowserUseBridge.loadConfig();
+        BrowserUseBridge.shutdownSocket();
 
-        OrangeBridge.debug("reconnect requested");
-        if (OrangeBridge.config.enabled) OrangeBridge.connect();
+        BrowserUseBridge.debug("reconnect requested");
+        if (BrowserUseBridge.config.enabled) BrowserUseBridge.connect();
 
-        return OrangeBridge.status();
+        return BrowserUseBridge.status();
     }
 
     static async loadConfig() {
         try {
             const stored = await browser.storage.local.get(STORAGE_KEY);
-            OrangeBridge.config = normalizeConfig(stored ? stored[STORAGE_KEY] : null);
+            BrowserUseBridge.config = normalizeConfig(stored ? stored[STORAGE_KEY] : null);
         } catch (error) {
-            OrangeBridge.lastError = `storage read failed: ${error.message}`;
-            OrangeBridge.config = { ...DEFAULT_CONFIG };
+            BrowserUseBridge.lastError = `storage read failed: ${error.message}`;
+            BrowserUseBridge.config = { ...DEFAULT_CONFIG };
         }
 
-        return OrangeBridge.config;
+        return BrowserUseBridge.config;
     }
 
     // ── Config helpers ───────────────────────────────────────────────────
 
     static async setSecret(secret) {
         if (typeof secret !== "string" || !secret.length) {
-            throw new Error("OrangeBridge.setSecret: secret must be a non-empty string");
+            throw new Error("BrowserUseBridge.setSecret: secret must be a non-empty string");
         }
 
-        const next = { ...OrangeBridge.config, secret };
+        const next = { ...BrowserUseBridge.config, secret };
 
         // Apply locally before writing so the storage-change listener can
         // recognize our own write and not reconnect twice.
-        OrangeBridge.config = next;
-        OrangeBridge.warningShown = false;
-        OrangeBridge.paused = false;
+        BrowserUseBridge.config = next;
+        BrowserUseBridge.warningShown = false;
+        BrowserUseBridge.paused = false;
 
         await browser.storage.local.set({ [STORAGE_KEY]: next });
-        await OrangeBridge.reconnect();
+        await BrowserUseBridge.reconnect();
 
-        return OrangeBridge.status();
+        return BrowserUseBridge.status();
     }
 
     static status() {
         return {
-            started: OrangeBridge.started,
-            enabled: OrangeBridge.config.enabled,
-            url: OrangeBridge.config.url,
-            hasSecret: !!OrangeBridge.config.secret,
-            connected: OrangeBridge.connected,
-            handshaken: OrangeBridge.handshaken,
-            paused: OrangeBridge.paused,
-            attempts: OrangeBridge.attempts,
-            reconnectPending: OrangeBridge.reconnectTimer != null,
-            lastError: OrangeBridge.lastError,
-            lastClose: OrangeBridge.lastClose,
-            connectedAt: OrangeBridge.connectedAt,
+            started: BrowserUseBridge.started,
+            enabled: BrowserUseBridge.config.enabled,
+            url: BrowserUseBridge.config.url,
+            hasSecret: !!BrowserUseBridge.config.secret,
+            connected: BrowserUseBridge.connected,
+            handshaken: BrowserUseBridge.handshaken,
+            paused: BrowserUseBridge.paused,
+            attempts: BrowserUseBridge.attempts,
+            reconnectPending: BrowserUseBridge.reconnectTimer != null,
+            lastError: BrowserUseBridge.lastError,
+            lastClose: BrowserUseBridge.lastClose,
+            connectedAt: BrowserUseBridge.connectedAt,
             boundTabId: AgentController.boundTabId,
         };
     }
@@ -214,78 +214,78 @@ export class OrangeBridge {
     // ── Connection ───────────────────────────────────────────────────────
 
     static connect() {
-        if (!OrangeBridge.started || OrangeBridge.paused) return;
-        if (!OrangeBridge.config.enabled) return;
+        if (!BrowserUseBridge.started || BrowserUseBridge.paused) return;
+        if (!BrowserUseBridge.config.enabled) return;
 
-        const current = OrangeBridge.socket;
+        const current = BrowserUseBridge.socket;
         if (current && current.readyState === 0) return;
         if (current && current.readyState === WS_OPEN) return;
 
         const Socket = globalThis.WebSocket;
         if (typeof Socket !== "function") {
-            OrangeBridge.lastError = "WebSocket is unavailable in this context";
-            OrangeBridge.scheduleReconnect();
+            BrowserUseBridge.lastError = "WebSocket is unavailable in this context";
+            BrowserUseBridge.scheduleReconnect();
             return;
         }
 
-        const generation = ++OrangeBridge.generation;
+        const generation = ++BrowserUseBridge.generation;
         let socket;
 
         try {
-            socket = new Socket(OrangeBridge.config.url);
+            socket = new Socket(BrowserUseBridge.config.url);
         } catch (error) {
-            OrangeBridge.lastError = `invalid bridge url: ${error.message}`;
-            OrangeBridge.debug("connect failed", OrangeBridge.lastError);
-            OrangeBridge.scheduleReconnect();
+            BrowserUseBridge.lastError = `invalid bridge url: ${error.message}`;
+            BrowserUseBridge.debug("connect failed", BrowserUseBridge.lastError);
+            BrowserUseBridge.scheduleReconnect();
             return;
         }
 
-        OrangeBridge.socket = socket;
-        OrangeBridge.connected = false;
-        OrangeBridge.handshaken = false;
+        BrowserUseBridge.socket = socket;
+        BrowserUseBridge.connected = false;
+        BrowserUseBridge.handshaken = false;
 
         socket.onopen = () => {
-            if (generation !== OrangeBridge.generation) return;
+            if (generation !== BrowserUseBridge.generation) return;
 
-            OrangeBridge.connected = true;
+            BrowserUseBridge.connected = true;
 
-            OrangeBridge.send({
+            BrowserUseBridge.send({
                 type: "hello",
-                secret: OrangeBridge.config.secret,
+                secret: BrowserUseBridge.config.secret,
                 client: CLIENT_NAME,
                 version: PROTOCOL_VERSION,
                 userAgent: userAgent(),
             });
 
-            OrangeBridge.debug("socket open, hello sent", { url: OrangeBridge.config.url });
+            BrowserUseBridge.debug("socket open, hello sent", { url: BrowserUseBridge.config.url });
         };
 
         socket.onmessage = event => {
-            if (generation !== OrangeBridge.generation) return;
+            if (generation !== BrowserUseBridge.generation) return;
 
-            OrangeBridge.onMessage(event.data).catch(error => {
-                OrangeBridge.debug("message handler failed", error && error.message ? error.message : error);
+            BrowserUseBridge.onMessage(event.data).catch(error => {
+                BrowserUseBridge.debug("message handler failed", error && error.message ? error.message : error);
             });
         };
 
         socket.onerror = () => {
-            if (generation !== OrangeBridge.generation) return;
-            OrangeBridge.lastError = "websocket error";
+            if (generation !== BrowserUseBridge.generation) return;
+            BrowserUseBridge.lastError = "websocket error";
         };
 
         socket.onclose = event => {
-            if (generation !== OrangeBridge.generation) return;
-            OrangeBridge.onClose(event);
+            if (generation !== BrowserUseBridge.generation) return;
+            BrowserUseBridge.onClose(event);
         };
     }
 
     static shutdownSocket() {
-        OrangeBridge.generation += 1;
+        BrowserUseBridge.generation += 1;
 
-        const socket = OrangeBridge.socket;
-        OrangeBridge.socket = null;
-        OrangeBridge.connected = false;
-        OrangeBridge.handshaken = false;
+        const socket = BrowserUseBridge.socket;
+        BrowserUseBridge.socket = null;
+        BrowserUseBridge.connected = false;
+        BrowserUseBridge.handshaken = false;
 
         if (!socket) return;
 
@@ -304,24 +304,24 @@ export class OrangeBridge {
     static onClose(event = {}) {
         const code = Number(event.code) || 0;
 
-        OrangeBridge.socket = null;
-        OrangeBridge.connected = false;
-        OrangeBridge.handshaken = false;
-        OrangeBridge.lastClose = {
+        BrowserUseBridge.socket = null;
+        BrowserUseBridge.connected = false;
+        BrowserUseBridge.handshaken = false;
+        BrowserUseBridge.lastClose = {
             code,
             reason: typeof event.reason === "string" ? event.reason : "",
             at: Date.now(),
         };
 
         if (code === AUTH_REJECTED_CODE) {
-            OrangeBridge.paused = true;
-            OrangeBridge.lastError = "Handshake rejected (invalid secret)";
+            BrowserUseBridge.paused = true;
+            BrowserUseBridge.lastError = "Handshake rejected (invalid secret)";
 
-            if (!OrangeBridge.warningShown) {
-                OrangeBridge.warningShown = true;
+            if (!BrowserUseBridge.warningShown) {
+                BrowserUseBridge.warningShown = true;
                 console.warn(
-                    '[OrangeBridge] Handshake rejected (invalid secret). Run ' +
-                    'OrangeBridge.setSecret("<token>") in the background console.'
+                    '[BrowserUseBridge] Handshake rejected (invalid secret). Run ' +
+                    'BrowserUseBridge.setSecret("<token>") in the background console.'
                 );
             }
 
@@ -334,66 +334,66 @@ export class OrangeBridge {
         // racing its predecessor), then yield if replaced again.
         if (code === REPLACED_BY_NEWER_CODE) {
             const now = Date.now();
-            const canRetry = now - OrangeBridge.lastReplacedAt > REPLACED_COOLDOWN_MS;
+            const canRetry = now - BrowserUseBridge.lastReplacedAt > REPLACED_COOLDOWN_MS;
 
             if (canRetry) {
-                OrangeBridge.lastReplacedAt = now;
-                OrangeBridge.paused = false;
-                OrangeBridge.lastError = "Another browser instance took the hub; retrying shortly";
-                OrangeBridge.debug("replaced by a newer connection; retrying", {
+                BrowserUseBridge.lastReplacedAt = now;
+                BrowserUseBridge.paused = false;
+                BrowserUseBridge.lastError = "Another browser instance took the hub; retrying shortly";
+                BrowserUseBridge.debug("replaced by a newer connection; retrying", {
                     inMs: REPLACED_RETRY_MS,
                 });
-                OrangeBridge.scheduleReconnect(REPLACED_RETRY_MS);
+                BrowserUseBridge.scheduleReconnect(REPLACED_RETRY_MS);
                 return;
             }
 
-            OrangeBridge.paused = true;
-            OrangeBridge.lastError = "Another browser instance is connected to the hub";
+            BrowserUseBridge.paused = true;
+            BrowserUseBridge.lastError = "Another browser instance is connected to the hub";
 
-            if (!OrangeBridge.replacedWarningShown) {
-                OrangeBridge.replacedWarningShown = true;
+            if (!BrowserUseBridge.replacedWarningShown) {
+                BrowserUseBridge.replacedWarningShown = true;
                 console.warn(
-                    '[OrangeBridge] Another browser instance owns the browser-use hub; ' +
+                    '[BrowserUseBridge] Another browser instance owns the browser-use hub; ' +
                     'this instance stays idle. Reload the extension or call ' +
-                    'OrangeBridge.reconnect() to take over.'
+                    'BrowserUseBridge.reconnect() to take over.'
                 );
             }
 
             return;
         }
 
-        OrangeBridge.debug("socket closed", { code, reason: OrangeBridge.lastClose.reason });
-        OrangeBridge.scheduleReconnect();
+        BrowserUseBridge.debug("socket closed", { code, reason: BrowserUseBridge.lastClose.reason });
+        BrowserUseBridge.scheduleReconnect();
     }
 
     static scheduleReconnect(delay) {
-        if (!OrangeBridge.started || OrangeBridge.paused) return;
-        if (!OrangeBridge.config.enabled) return;
-        if (OrangeBridge.reconnectTimer != null) return;
+        if (!BrowserUseBridge.started || BrowserUseBridge.paused) return;
+        if (!BrowserUseBridge.config.enabled) return;
+        if (BrowserUseBridge.reconnectTimer != null) return;
 
-        const wait = delay == null ? OrangeBridge.nextBackoff() : delay;
+        const wait = delay == null ? BrowserUseBridge.nextBackoff() : delay;
 
-        OrangeBridge.debug("reconnect scheduled", { inMs: wait, attempts: OrangeBridge.attempts });
+        BrowserUseBridge.debug("reconnect scheduled", { inMs: wait, attempts: BrowserUseBridge.attempts });
 
-        OrangeBridge.reconnectTimer = setTimeout(() => {
-            OrangeBridge.reconnectTimer = null;
-            OrangeBridge.connect();
+        BrowserUseBridge.reconnectTimer = setTimeout(() => {
+            BrowserUseBridge.reconnectTimer = null;
+            BrowserUseBridge.connect();
         }, wait);
     }
 
     static nextBackoff() {
-        const attempt = OrangeBridge.attempts;
-        OrangeBridge.attempts = Math.min(attempt + 1, BACKOFF_MS.length);
+        const attempt = BrowserUseBridge.attempts;
+        BrowserUseBridge.attempts = Math.min(attempt + 1, BACKOFF_MS.length);
 
         if (attempt < BACKOFF_MS.length) return BACKOFF_MS[attempt];
         return MAX_BACKOFF_MS;
     }
 
     static clearReconnect() {
-        if (OrangeBridge.reconnectTimer == null) return;
+        if (BrowserUseBridge.reconnectTimer == null) return;
 
-        clearTimeout(OrangeBridge.reconnectTimer);
-        OrangeBridge.reconnectTimer = null;
+        clearTimeout(BrowserUseBridge.reconnectTimer);
+        BrowserUseBridge.reconnectTimer = null;
     }
 
     // ── Wire protocol ────────────────────────────────────────────────────
@@ -405,7 +405,7 @@ export class OrangeBridge {
         try {
             message = JSON.parse(raw);
         } catch {
-            OrangeBridge.debug("ignored non-JSON message");
+            BrowserUseBridge.debug("ignored non-JSON message");
             return;
         }
 
@@ -413,31 +413,31 @@ export class OrangeBridge {
 
         switch (message.type) {
             case "hello_ok": {
-                OrangeBridge.handshaken = true;
-                OrangeBridge.connected = true;
-                OrangeBridge.attempts = 0;
-                OrangeBridge.lastError = null;
-                OrangeBridge.connectedAt = Date.now();
+                BrowserUseBridge.handshaken = true;
+                BrowserUseBridge.connected = true;
+                BrowserUseBridge.attempts = 0;
+                BrowserUseBridge.lastError = null;
+                BrowserUseBridge.connectedAt = Date.now();
 
-                OrangeBridge.debug("handshake accepted", { url: OrangeBridge.config.url });
+                BrowserUseBridge.debug("handshake accepted", { url: BrowserUseBridge.config.url });
                 return;
             }
 
             case "ping":
-                OrangeBridge.send({ type: "pong", ts: Date.now() });
+                BrowserUseBridge.send({ type: "pong", ts: Date.now() });
                 return;
 
             case "cmd":
-                if (!OrangeBridge.handshaken) {
-                    OrangeBridge.debug("ignored cmd before handshake");
+                if (!BrowserUseBridge.handshaken) {
+                    BrowserUseBridge.debug("ignored cmd before handshake");
                     return;
                 }
 
-                await OrangeBridge.handleCommand(message);
+                await BrowserUseBridge.handleCommand(message);
                 return;
 
             default:
-                OrangeBridge.debug("ignored message", { type: message.type || null });
+                BrowserUseBridge.debug("ignored message", { type: message.type || null });
         }
     }
 
@@ -445,7 +445,7 @@ export class OrangeBridge {
         const id = message.id ?? null;
 
         if (!message.cmd || typeof message.cmd !== "object" || Array.isArray(message.cmd)) {
-            OrangeBridge.send({
+            BrowserUseBridge.send({
                 type: "res",
                 id,
                 ok: false,
@@ -457,15 +457,15 @@ export class OrangeBridge {
         try {
             const result = await AgentController.execute(message.tabId ?? null, message.cmd);
 
-            const sent = OrangeBridge.send({
+            const sent = BrowserUseBridge.send({
                 type: "res",
                 id,
                 ok: true,
                 result: result === undefined ? null : result,
             });
 
-            if (!sent && OrangeBridge.isConnected()) {
-                OrangeBridge.send({
+            if (!sent && BrowserUseBridge.isConnected()) {
+                BrowserUseBridge.send({
                     type: "res",
                     id,
                     ok: false,
@@ -473,7 +473,7 @@ export class OrangeBridge {
                 });
             }
         } catch (error) {
-            OrangeBridge.send({
+            BrowserUseBridge.send({
                 type: "res",
                 id,
                 ok: false,
@@ -483,7 +483,7 @@ export class OrangeBridge {
     }
 
     static send(payload) {
-        const socket = OrangeBridge.socket;
+        const socket = BrowserUseBridge.socket;
         if (!socket || socket.readyState !== WS_OPEN) return false;
 
         let text;
@@ -502,24 +502,10 @@ export class OrangeBridge {
     }
 
     static isConnected() {
-        return OrangeBridge.connected &&
-            OrangeBridge.handshaken &&
-            !!OrangeBridge.socket &&
-            OrangeBridge.socket.readyState === WS_OPEN;
-    }
-
-    // ── Events (palette forwarding) ──────────────────────────────────────
-
-    static sendEvent(event, data = {}) {
-        if (!OrangeBridge.isConnected()) return false;
-        return OrangeBridge.send({ ...data, type: "event", event });
-    }
-
-    static emitPaletteMessage(text, tabId = null) {
-        return OrangeBridge.sendEvent("palette_message", {
-            text: String(text ?? ""),
-            tabId: tabId ?? null,
-        });
+        return BrowserUseBridge.connected &&
+            BrowserUseBridge.handshaken &&
+            !!BrowserUseBridge.socket &&
+            BrowserUseBridge.socket.readyState === WS_OPEN;
     }
 
     // ── Storage changes ──────────────────────────────────────────────────
@@ -530,31 +516,31 @@ export class OrangeBridge {
         const next = normalizeConfig(changes[STORAGE_KEY].newValue);
 
         // setSecret() applies the config before writing; ignore our own echo.
-        if (configKey(next) === configKey(OrangeBridge.config)) return;
+        if (configKey(next) === configKey(BrowserUseBridge.config)) return;
 
-        OrangeBridge.config = next;
-        OrangeBridge.paused = false;
-        OrangeBridge.warningShown = false;
-        OrangeBridge.replacedWarningShown = false;
-        OrangeBridge.lastReplacedAt = 0;
-        OrangeBridge.attempts = 0;
-        OrangeBridge.clearReconnect();
-        OrangeBridge.shutdownSocket();
+        BrowserUseBridge.config = next;
+        BrowserUseBridge.paused = false;
+        BrowserUseBridge.warningShown = false;
+        BrowserUseBridge.replacedWarningShown = false;
+        BrowserUseBridge.lastReplacedAt = 0;
+        BrowserUseBridge.attempts = 0;
+        BrowserUseBridge.clearReconnect();
+        BrowserUseBridge.shutdownSocket();
 
-        OrangeBridge.debug("config changed, reconnecting", {
+        BrowserUseBridge.debug("config changed, reconnecting", {
             url: next.url,
             enabled: next.enabled,
             hasSecret: !!next.secret,
         });
 
-        if (next.enabled) OrangeBridge.connect();
+        if (next.enabled) BrowserUseBridge.connect();
     }
 
     // ── Logging ──────────────────────────────────────────────────────────
 
     static debug(...args) {
         try {
-            console.debug("[OrangeBridge]", ...args);
+            console.debug("[BrowserUseBridge]", ...args);
         } catch {
             // Logging must never break the bridge.
         }

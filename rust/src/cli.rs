@@ -59,7 +59,7 @@ Environment:
 "#;
 
 fn help_text() -> String {
-    format!("browser-use {VERSION} — Gecko Orange bridge\n{HELP_BODY}")
+    format!("browser-use {VERSION} — Browser Use bridge\n{HELP_BODY}")
 }
 
 /// Run the CLI with the process arguments after the binary name. Returns the
@@ -127,9 +127,9 @@ async fn secret_command(argv: &[String]) -> Result<i32, String> {
         format!("Secret: {secret}"),
         format!("Source: {source}"),
         String::new(),
-        "Paste this once into Zen (about:debugging -> Gecko Orange -> Inspect -> Console):"
+        "Paste this once into Zen (about:debugging -> Browser Use -> Inspect -> Console):"
             .to_string(),
-        format!("await OrangeBridge.setSecret({quoted})"),
+        format!("await BrowserUseBridge.setSecret({quoted})"),
         String::new(),
     ]
     .join("\n");
@@ -502,7 +502,7 @@ fn format_status_error(port: u16, error: &PeerError) -> String {
             format!("Hub: running at ws://{HUB_HOST}:{port}, but it rejected the shared secret"),
             "Extension: unknown".to_string(),
             String::new(),
-            "Run 'browser-use secret' and paste the OrangeBridge.setSecret(...) line into Zen \
+            "Run 'browser-use secret' and paste the BrowserUseBridge.setSecret(...) line into Zen \
              again."
                 .to_string(),
         ],

@@ -1,0 +1,10 @@
+{
+  "name": "browser-use-extension",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "lint": "web-ext lint --source-dir src",
+    "build": "web-ext build --source-dir src --artifacts-dir ../build --filename browser-use.xpi --overwrite-dest"
+  }
+}

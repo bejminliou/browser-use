@@ -1,5 +1,5 @@
 //! browser-use: localhost WebSocket bridge + stdio MCP server for the
-//! Gecko Orange (Firefox/Zen) extension.
+//! Browser Use (Firefox/Zen) extension.
 //!
 //! Module dependency DAG (never import "up" the list):
 //! secret -> hub -> peer -> format -> tools -> mcp -> cli -> ffi(-> secret/hub)

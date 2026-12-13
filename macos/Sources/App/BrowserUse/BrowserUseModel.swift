@@ -115,7 +115,7 @@ final class BrowserUseModel {
         model.secretInfo = SecretInfo(
             secret: "preview-secret-not-real",
             source: "preview",
-            setupCommand: #"await OrangeBridge.setSecret("preview-secret-not-real")"#
+            setupCommand: #"await BrowserUseBridge.setSecret("preview-secret-not-real")"#
         )
         return model
     }
