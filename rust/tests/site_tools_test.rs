@@ -117,7 +117,7 @@ async fn author_discover_run_and_remove_routines() {
         json!({"action":"click","selector":"#missing"}),
         json!({"action":"locate","role":"button","by":"role","name":"Ask","exact":false}),
         json!({"action":"click","selector":"@e43"}),
-        json!({"action":"type","selector":"textarea","value":prompt,"delayMs":37}),
+        json!({"action":"type","selector":"textarea","value":prompt,"delay":37}),
         json!({"action":"press","selector":"textarea","key":"Enter"}),
         json!({"action":"wait","selector":"#ready","timeoutMs":5000}),
         json!({"action":"text","selector":"#answer"}),
@@ -158,5 +158,41 @@ async fn author_discover_run_and_remove_routines() {
         .unwrap();
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
     peer.close().await;
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn cli_round_trip() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut server = TestServer::start().await;
+    let port = server.port;
+    let folder = dir.path().to_owned();
+    server
+        .extension
+        .set_handler(|msg| match msg["cmd"]["action"].as_str() {
+            Some("url") => FakeReply::Ok(json!({"url":"https://example.test/","tabId":88})),
+            _ => FakeReply::Ok(json!({"text":"CLI answer"})),
+        });
+    tokio::task::spawn_blocking(move||{
+        let invoke=|args:&[&str]| {
+            let output=std::process::Command::new(env!("CARGO_BIN_EXE_browser-use"))
+                .arg("site-tool").args(args)
+                .env("ORANGE_SITE_TOOLS_DIR",&folder)
+                .env("ORANGE_SECRET",test_secret())
+                .env("ORANGE_PORT",port.to_string())
+                .output().unwrap();
+            assert!(output.status.success(),"{}",String::from_utf8_lossy(&output.stderr));
+            String::from_utf8(output.stdout).unwrap()
+        };
+        let tool=json!({"name":"answer","description":"Read the answer.","match":["https://example.test/*"],"steps":[{"action":"text","selector":"main"}]});
+        invoke(&["save",&tool.to_string(),"answers.json"]);
+        assert!(invoke(&["list","https://example.test/"]).contains("answer()"));
+        assert_eq!(invoke(&["run","answer","{}","--tab","88"]),"CLI answer\n");
+        invoke(&["delete","answer"]);
+        assert!(!folder.join("answers.json").exists());
+    }).await.unwrap();
+    for _ in 0..2 {
+        assert_eq!(server.extension.next_command().await["tabId"], 88);
+    }
     server.stop().await;
 }

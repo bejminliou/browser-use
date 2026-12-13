@@ -5,6 +5,13 @@ use crate::format::{format_snapshot, normalize_ref};
 use serde_json::json;
 
 fn render(template: &Value, values: &Fields) -> Result<Value> {
+    if let Some(items) = template.as_array() {
+        return items
+            .iter()
+            .map(|item| render(item, values))
+            .collect::<Result<Vec<_>>>()
+            .map(Value::Array);
+    }
     let Some(mut rest) = template.as_str() else {
         return Ok(template.clone());
     };
@@ -76,6 +83,26 @@ fn prepare(step: &Fields, values: &Fields, validating: bool) -> Result<Fields> {
             return Err(format!("{key} must be a literal"));
         }
         let value = render(raw, values)?;
+        // Omitted optional numeric/boolean fields retain extension defaults.
+        if value.is_null()
+            && matches!(
+                key,
+                "timeoutMs"
+                    | "delayMs"
+                    | "exact"
+                    | "pressEnter"
+                    | "force"
+                    | "compact"
+                    | "interactive"
+                    | "urls"
+                    | "x"
+                    | "y"
+                    | "scrollY"
+            )
+            && raw.is_string()
+        {
+            continue;
+        }
         let valid = match key {
             "timeoutMs" => value.as_u64().is_some_and(|n| n <= 120000),
             "delayMs" => value.as_u64().is_some_and(|n| n <= 10000),
@@ -105,6 +132,7 @@ fn prepare(step: &Fields, values: &Fields, validating: bool) -> Result<Fields> {
                     .into(),
             );
         }
+        let key = if key == "delayMs" { "delay" } else { key };
         if cmd.insert(key.into(), value).is_some() {
             return Err(format!("Duplicate {key}"));
         }
@@ -163,7 +191,7 @@ pub(super) fn validate(tool: &Definition) -> Result<()> {
                 "boolean" => json!(true),
                 _ => json!(1),
             };
-            (name.clone(), sample)
+            (name.clone(), p.default.clone().unwrap_or(sample))
         })
         .collect();
     for (index, step) in tool.steps.iter().chain(&tool.output).enumerate() {
@@ -243,19 +271,19 @@ pub(super) async fn run(
         return Err(format!("Unknown parameter {key}"));
     }
     for (name, param) in &tool.params {
-        match values.get(name) {
-            Some(value) if !param.accepts(value) => {
-                return Err(format!("Expected {} for {name}", param.kind))
+        if let Some(value) = values.get(name) {
+            if !param.accepts(value) {
+                return Err(format!("Expected {} for {name}", param.kind));
             }
-            None if param.default.is_some() => {
-                values.insert(name.clone(), param.default.clone().unwrap());
-            }
-            None if param.required => return Err(format!("Missing required parameter {name}")),
-            None if param.kind == "string" => {
-                values.insert(name.clone(), json!(""));
-            }
-            _ => {}
+            continue;
         }
+        let value = match &param.default {
+            Some(default) => default.clone(),
+            None if param.required => return Err(format!("Missing required parameter {name}")),
+            None if param.kind == "string" => json!(""),
+            None => Value::Null,
+        };
+        values.insert(name.clone(), value);
     }
     let mut last = Value::Null;
     let mut pinned = id;

@@ -91,6 +91,9 @@ impl Definition {
     }
 
     fn matches(&self, url: &Url) -> bool {
+        if !matches!(url.scheme(), "http" | "https") {
+            return false;
+        }
         self.patterns.iter().any(|pattern| {
             let Ok(pattern) = parse_pattern(pattern) else {
                 return false;
@@ -228,6 +231,9 @@ fn edit(
     definition: Option<Definition>,
     file: Option<&str>,
 ) -> Result<String> {
+    if !identifier(name) {
+        return Err("Invalid site tool name".into());
+    }
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     // Serialize read/modify/write across MCP processes, including grouped files.
     let lock = File::open(dir).map_err(|e| e.to_string())?;

@@ -1,4 +1,4 @@
-//! Terminal CLI: `secret`, `status`, `snap`, `click`, `fill`, `read`, `--help`,
+//! Terminal CLI: `secret`, `status`, `snap`, `click`, `fill`, `read`, `site-tool`, `--help`,
 //! `--version`.
 //!
 //! This is intentionally a thin layer over the same hub/peer transport the MCP
@@ -8,7 +8,7 @@
 //! the single hub owner.
 //!
 //! Module dependency rule: this module may import
-//! `secret`, `peer`, `format`, `hub` port helpers/constants plus `lib.rs`
+//! `secret`, `peer`, `format`, `site_tools`, `hub` port helpers/constants plus `lib.rs`
 //! constants only.
 
 use std::io::Write as _;
@@ -33,6 +33,10 @@ Usage:
   browser-use click <@ref|selector> click an element
   browser-use fill <@ref|selector> <text>
   browser-use read [url]            print page Markdown
+  browser-use site-tool list [url] [--tab id]
+  browser-use site-tool run <name> [args-json] [--tab id]
+  browser-use site-tool save <definition-json> [filename.json]
+  browser-use site-tool delete <name>
 
 Options:
   --tab <id>       target a specific tab
@@ -54,6 +58,7 @@ Options:
   -v, --version      show version
 
 Environment:
+  ORANGE_SITE_TOOLS_DIR  local routines (default ~/.orange-mcp/site-tools)
   ORANGE_PORT     hub port (default 19455)
   ORANGE_SECRET   shared secret (overrides ~/.orange-mcp/secret)
 "#;
@@ -85,6 +90,7 @@ pub async fn run(argv: Vec<String>) -> i32 {
         "click" => click_command(&rest).await,
         "fill" => fill_command(&rest).await,
         "read" => read_command(&rest).await,
+        "site-tool" => site_tool_command(&rest).await,
         // main.rs intercepts `mcp` before the CLI, exactly like the legacy
         // entrypoint; reaching this arm is a bug.
         "mcp" => Err("'browser-use mcp' is handled by the entrypoint; this is a bug".to_string()),
@@ -169,6 +175,53 @@ async fn status_command(argv: &[String]) -> Result<i32, String> {
     }
 }
 
+async fn site_tool_command(argv: &[String]) -> Result<i32, String> {
+    let parsed = parse_options(argv)?;
+    if parsed.flag("help") {
+        write_stdout(&help_text());
+        return Ok(0);
+    }
+    if parsed.flags.keys().any(|key| key != "tab") {
+        return Err("Only --tab applies to site-tool".into());
+    }
+    let (action, rest) = parsed
+        .positionals
+        .split_first()
+        .ok_or("Expected list, run, save or delete")?;
+    let mut args = Map::new();
+    args.insert("action".into(), json!(action));
+    if let Some(id) = parsed.tab_id()? {
+        args.insert("tabId".into(), json!(id));
+    }
+    let parse =
+        |s: &str| serde_json::from_str::<Value>(s).map_err(|e| format!("Invalid JSON: {e}"));
+    match (action.as_str(), rest) {
+        ("list", []) => {}
+        ("list", [url]) => {
+            args.insert("url".into(), json!(url));
+        }
+        ("run" | "delete", [name]) => {
+            args.insert("name".into(), json!(name));
+        }
+        ("run", [name, params]) => {
+            args.insert("name".into(), json!(name));
+            args.insert("args".into(), parse(params)?);
+        }
+        ("save", [definition, file @ ..]) if file.len() <= 1 => {
+            args.insert("tool".into(), parse(definition)?);
+            if let Some(file) = file.first() {
+                args.insert("file".into(), json!(file));
+            }
+        }
+        _ => return Err("Invalid site-tool arguments. See browser-use site-tool --help".into()),
+    }
+    let peer = open_peer().await?;
+    let outcome = crate::site_tools::call(&peer, args).await;
+    peer.close().await;
+    write_stdout(&append_newline(outcome?));
+    Ok(0)
+}
+
 async fn snap_command(argv: &[String]) -> Result<i32, String> {
     let parsed = parse_options(argv)?;
     if parsed.flag("help") {
@@ -190,7 +243,9 @@ async fn snap_command(argv: &[String]) -> Result<i32, String> {
 
     let result = peer_command(Value::Object(command), tab_id).await?;
     let snapshot = into_object(result, "snapshot")?;
-    write_stdout(&format!("{}\n", format::format_snapshot(&snapshot)));
+    let url = snapshot["url"].as_str().unwrap_or_default();
+    let text = crate::site_tools::discover(format::format_snapshot(&snapshot), url).await;
+    write_stdout(&format!("{text}\n"));
     Ok(0)
 }
 
