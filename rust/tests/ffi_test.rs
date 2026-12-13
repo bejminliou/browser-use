@@ -7,8 +7,8 @@
 //! `bu_secret_info_json`, then verify `bu_hub_stop` tears everything down.
 //!
 //! The machine's legacy hub owns port 19455; every test here uses ephemeral
-//! ports from [`common::free_port`]. `ORANGE_SECRET` is set for the test
-//! process so the FFI never creates/touches `~/.orange-mcp/secret`.
+//! ports from [`common::free_port`]. `BROWSER_USE_SECRET` is set for the test
+//! process so the FFI never creates/touches `~/.browser-use/secret`.
 
 mod common;
 
@@ -33,15 +33,15 @@ const WAIT: Duration = Duration::from_secs(5);
 static SECRET_ENV: Once = Once::new();
 
 /// `std::env` mutation is process-global; serialize the two tests in this
-/// binary so one test's `ORANGE_PORT` tweak can never race another test's
-/// `ORANGE_SECRET` lookup (the FFI reads the environment in-process).
+/// binary so one test's `BROWSER_USE_PORT` tweak can never race another test's
+/// `BROWSER_USE_SECRET` lookup (the FFI reads the environment in-process).
 static ENV_LOCK: Mutex<()> = Mutex::new(());
 
 /// The FFI reads the process environment; supply the shared test secret once so
-/// no test ever falls back to creating the user's real `~/.orange-mcp/secret`.
+/// no test ever falls back to creating the user's real `~/.browser-use/secret`.
 fn ensure_test_secret() {
     SECRET_ENV.call_once(|| {
-        std::env::set_var("ORANGE_SECRET", TEST_SECRET);
+        std::env::set_var("BROWSER_USE_SECRET", TEST_SECRET);
     });
 }
 
@@ -335,7 +335,7 @@ fn ffi_c_abi_round_trip() {
     assert_eq!(connected["service"], json!("browser-use"));
     assert_eq!(connected["protocol"], json!(PROTOCOL_VERSION));
     assert_eq!(connected["peers"], json!(0));
-    assert_eq!(connected["extension"]["client"], json!("gecko-orange"));
+    assert_eq!(connected["extension"]["client"], json!("browser-use"));
 
     // ── bu_hub_status_json(include_tabs = true) ──
     let mut err: *mut c_char = std::ptr::null_mut();
@@ -401,7 +401,7 @@ fn ffi_c_abi_round_trip() {
         "unexpected invalid-JSON error: {message}"
     );
 
-    // ── bu_secret_info_json sees ORANGE_SECRET (environment source) ──
+    // ── bu_secret_info_json sees BROWSER_USE_SECRET (environment source) ──
     let mut err: *mut c_char = std::ptr::null_mut();
     let ptr = bu_secret_info_json(&mut err);
     let info = parse_json("bu_secret_info_json", &take_result(ptr, err));
@@ -505,16 +505,16 @@ fn ffi_c_abi_round_trip() {
     }
     drop(runtime);
 
-    // ── port == 0 resolves ORANGE_PORT (header contract) ──
+    // ── port == 0 resolves BROWSER_USE_PORT (header contract) ──
     let resolved_port = free_port();
-    std::env::set_var("ORANGE_PORT", resolved_port.to_string());
+    std::env::set_var("BROWSER_USE_PORT", resolved_port.to_string());
     let mut err: *mut c_char = std::ptr::null_mut();
     let handle = bu_hub_start(0, std::ptr::null(), None, std::ptr::null_mut(), &mut err);
-    std::env::remove_var("ORANGE_PORT");
+    std::env::remove_var("BROWSER_USE_PORT");
     assert_no_error(err);
     assert!(
         !handle.is_null(),
-        "bu_hub_start(port=0) did not resolve ORANGE_PORT"
+        "bu_hub_start(port=0) did not resolve BROWSER_USE_PORT"
     );
     let status = http_json(resolved_port, "/health");
     assert_eq!(status["port"], json!(resolved_port));

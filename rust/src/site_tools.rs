@@ -171,11 +171,11 @@ fn glob(pattern: &str, value: &str) -> bool {
 }
 
 fn directory() -> Result<PathBuf> {
-    if let Some(dir) = std::env::var_os("ORANGE_SITE_TOOLS_DIR").filter(|s| !s.is_empty()) {
+    if let Some(dir) = std::env::var_os("BROWSER_USE_SITE_TOOLS_DIR").filter(|s| !s.is_empty()) {
         return Ok(dir.into());
     }
     let home = std::env::var_os("HOME").ok_or("Cannot locate home directory")?;
-    Ok(PathBuf::from(home).join(".orange-mcp/site-tools"))
+    Ok(PathBuf::from(home).join(".browser-use/site-tools"))
 }
 
 pub async fn discover(mut text: String, url: &str) -> String {

@@ -6,10 +6,10 @@ import Foundation
 /// hub lives in this process.
 enum BrowserUsePaths {
 
-    /// `~/.orange-mcp/secret`, shared with the Browser Use extension and CLI.
+    /// `~/.browser-use/secret`, shared with the Browser Use extension and CLI.
     static var secretFile: String {
         FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".orange-mcp/secret")
+            .appendingPathComponent(".browser-use/secret")
             .path
     }
 

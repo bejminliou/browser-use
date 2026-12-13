@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import { fileURLToPath } from "node:url";
-import { collect, compile, stage } from "../scripts/userscripts.mjs";
+import { collect, compile, scriptsFor, stage } from "../scripts/userscripts.mjs";
 
 const shared = fileURLToPath(new URL("../../userscripts/", import.meta.url));
 const path = "userscripts/www.youtube.com/navigation.user.js";
@@ -36,7 +36,7 @@ test("reject invalid JavaScript, unknown directives, broad scopes and privileged
     }
 });
 
-test("personal scripts are opt-in, disabled files stay out and duplicates fail", t => {
+test("local builds include enabled scripts, releases exclude them and duplicates fail", t => {
     const root = mkdtempSync(join(tmpdir(), "bu-test-"));
     t.after(() => rmSync(root, { recursive: true, force: true }));
     const local = join(root, "personal");
@@ -45,7 +45,9 @@ test("personal scripts are opt-in, disabled files stay out and duplicates fail",
     writeFileSync(join(host, "sample.user.js"), draft);
     writeFileSync(join(host, "off.user.js.disabled"), "disabled");
     const dest = join(root, "addon");
-    const scripts = collect([shared, local]);
+    const scripts = scriptsFor("build", local);
+    assert.deepEqual(scriptsFor("stage", local), scripts);
+    assert.deepEqual(scriptsFor("release", local), collect([shared]));
     assert.equal(scripts.size, collect([shared]).size + 1);
     stage(dest, scripts);
     const manifest = JSON.parse(readFileSync(join(dest, "manifest.json")));

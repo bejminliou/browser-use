@@ -4,7 +4,7 @@ import SwiftUI
 /// Launch-argument facts shared by the shell and the composition root.
 ///
 /// The inspection/render modes are deliberately hub-free: they must stay
-/// deterministic and never bind the hub port or touch `~/.orange-mcp`, so the
+/// deterministic and never bind the hub port or touch `~/.browser-use`, so the
 /// app must not start the in-process hub when one of them is present.
 enum LaunchArguments {
 

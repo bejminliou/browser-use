@@ -223,7 +223,7 @@ struct ConnectionSettings: View {
                 if let error = model.lastError, !error.isEmpty {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .font(.caption)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.warningTint)
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                 }
@@ -231,7 +231,7 @@ struct ConnectionSettings: View {
         }
         .task {
             // Rendering (preview data) already provides a secret; only a real
-            // session asks the FFI, which may create ~/.orange-mcp/secret.
+            // session asks the FFI, which may create ~/.browser-use/secret.
             if model.secretInfo == nil {
                 await model.loadSecretInfo()
             }

@@ -238,7 +238,7 @@ fn start_hub(
     ctx: *mut c_void,
 ) -> Result<*mut BuHub, String> {
     let log_path = read_optional_cstring(log_path)?;
-    // `port == 0` means "resolve ORANGE_PORT / 19455" (header contract).
+    // `port == 0` means "resolve BROWSER_USE_PORT / 19455" (header contract).
     let resolved_port = if port == 0 {
         hub::resolve_port(None)
     } else {

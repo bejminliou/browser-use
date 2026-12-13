@@ -75,7 +75,7 @@ If a step fails, the error includes its index, action, target and URL. Check the
 
 ## Files and CLI
 
-The server reads `~/.orange-mcp/site-tools/*.json` on demand. Set `ORANGE_SITE_TOOLS_DIR` to change the directory. Each file contains `{"tools":[... ]}` with one or more definitions. Names must be unique within each catalog layer. A new tool defaults to `<name>.json`. Updates replace its entry atomically in the original file. Deleting the final entry removes the file.
+The server reads `~/.browser-use/site-tools/*.json` on demand. Set `BROWSER_USE_SITE_TOOLS_DIR` to change the directory. Each file contains `{"tools":[... ]}` with one or more definitions. Names must be unique within each catalog layer. A new tool defaults to `<name>.json`. Updates replace its entry atomically in the original file. Deleting the final entry removes the file.
 
 The CLI accepts a single definition as JSON, such as the value of `tool` in the example.
 

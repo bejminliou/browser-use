@@ -131,7 +131,7 @@ async fn rejects_bad_extension_and_peer_secrets_with_4001() {
     assert!(
         send_json(
             &mut extension,
-            &json!({ "type": "hello", "secret": "not-the-secret", "client": "gecko-orange", "version": "3" })
+            &json!({ "type": "hello", "secret": "not-the-secret", "client": "browser-use", "version": "3" })
         )
         .await
     );
@@ -258,7 +258,7 @@ async fn round_trips_commands_and_multiplexes_peers() {
     assert_eq!(status["peers"], json!(2));
     assert_eq!(status["tabs"].as_array().unwrap().len(), 2);
     assert!(status["tabsError"].is_null() || status.get("tabsError").is_none());
-    assert_eq!(status["extension"]["client"], json!("gecko-orange"));
+    assert_eq!(status["extension"]["client"], json!("browser-use"));
     assert_eq!(status["extension"]["version"], json!("3.0.0"));
 
     // 4. Local status with and without tabs.
@@ -273,7 +273,7 @@ async fn round_trips_commands_and_multiplexes_peers() {
     assert!(server.hub.status_snapshot().extension_connected);
     assert_eq!(
         server.hub.extension_info().unwrap().client.as_deref(),
-        Some("gecko-orange")
+        Some("browser-use")
     );
 
     // 5. Invalid command object is rejected like legacy.
@@ -328,7 +328,7 @@ async fn state_callback_mirrors_extension_and_peer_changes() {
         assert_eq!(latest["ok"], json!(true));
         assert_eq!(latest["extensionConnected"], json!(true));
         assert_eq!(latest["peers"], json!(0));
-        assert!(latest["extension"]["client"] == json!("gecko-orange"));
+        assert!(latest["extension"]["client"] == json!("browser-use"));
         // Guardrail 4: the callback snapshot never carries `tabs`.
         assert!(latest.get("tabs").is_none());
     }
@@ -471,7 +471,7 @@ async fn newer_extension_replaces_old_socket_and_fails_pending_command() {
     assert!(hub.is_extension_connected());
     assert_eq!(
         hub.extension_info().unwrap().client.as_deref(),
-        Some("gecko-orange")
+        Some("browser-use")
     );
 
     let direct = hub
@@ -623,7 +623,7 @@ fn protocol_constants_match_legacy_wire_values() {
 }
 
 #[test]
-fn resolve_port_honors_orange_port_rules() {
+fn resolve_port_honors_browser_use_port_rules() {
     assert_eq!(try_resolve_port(Some("12345")), Ok(12345));
     assert_eq!(try_resolve_port(Some(" 19455 ")), Ok(19455));
     assert_eq!(try_resolve_port(Some("")), Ok(DEFAULT_PORT));
@@ -637,14 +637,14 @@ fn resolve_port_honors_orange_port_rules() {
     let _guard = ENV_LOCK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let previous = std::env::var("ORANGE_PORT").ok();
-    std::env::set_var("ORANGE_PORT", "12345");
+    let previous = std::env::var("BROWSER_USE_PORT").ok();
+    std::env::set_var("BROWSER_USE_PORT", "12345");
     assert_eq!(browser_use::hub::resolve_port(None), 12345);
-    std::env::remove_var("ORANGE_PORT");
+    std::env::remove_var("BROWSER_USE_PORT");
     assert_eq!(browser_use::hub::resolve_port(None), DEFAULT_PORT);
     if let Some(previous) = previous {
-        std::env::set_var("ORANGE_PORT", previous);
+        std::env::set_var("BROWSER_USE_PORT", previous);
     } else {
-        std::env::remove_var("ORANGE_PORT");
+        std::env::remove_var("BROWSER_USE_PORT");
     }
 }

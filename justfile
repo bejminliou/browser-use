@@ -13,10 +13,10 @@ CLI := APP + "/Contents/MacOS/browser-use"
 default:
     @just --list --unsorted
 
-# Build with personal userscripts and open the XPI in Zen for approval.
+# Build Browser Use and open its XPI in Zen for approval.
 [group('everyday')]
-ext: userscripts
-    open -a "Zen Browser" build/browser-use-personal.xpi
+ext: extension
+    open -a "Zen Browser" build/browser-use.xpi
 
 # Restart the debug app, link its CLI and wait for the hub.
 [group('everyday')]
@@ -25,7 +25,7 @@ reload: _debug stop (_link CLI)
     set -euo pipefail
     open "{{ APP }}"
     for _ in {1..150}; do
-        if curl -fs --max-time 1 "http://127.0.0.1:${ORANGE_PORT:-19455}/health"; then
+        if curl -fs --max-time 1 "http://127.0.0.1:${BROWSER_USE_PORT:-19455}/health"; then
             echo
             echo "Hub ready. Reconnect MCP clients to pick up CLI changes."
             exit 0
@@ -43,20 +43,15 @@ dev-cli: _debug-cli (_link "target/debug/browser-use")
 [group('everyday')]
 check: _fmt test test-extension _lint _catalog
 
-# Build the shared XPI without personal scripts.
+# Build the Browser Use XPI without opening Zen.
 [group('extension')]
 extension:
     cd extension && npm run build
 
-# Build and open the shared XPI in Zen.
-[group('extension')]
-install-extension: extension
-    open -a "Zen Browser" build/browser-use.xpi
-
-# Build the personal XPI without opening Zen.
-[group('extension')]
-userscripts:
-    node extension/scripts/userscripts.mjs build --personal
+[private]
+alias install-extension := ext
+[private]
+alias userscripts := extension
 
 # Assemble the release app and CLI in build/.
 [group('app')]
@@ -110,7 +105,7 @@ check-site-tools: _catalog
 
 # Create the universal standalone Zen installer.
 [group('packaging')]
-installer: build extension
+installer: build
     ./scripts/release.sh --installer
 
 # Build and smoke-test the installer in a disposable home.
@@ -178,4 +173,4 @@ _catalog:
     set -euo pipefail
     sandbox="$(mktemp -d)"
     trap 'rmdir "$sandbox"' EXIT
-    ORANGE_SITE_TOOLS_DIR="$sandbox" cargo run --quiet --locked -- site-tool check
+    BROWSER_USE_SITE_TOOLS_DIR="$sandbox" cargo run --quiet --locked -- site-tool check

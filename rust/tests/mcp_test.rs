@@ -1,7 +1,7 @@
 //! Stdio MCP binary tests (`browser-use mcp`).
 //!
 //! Every test spawns the real binary (via `CARGO_BIN_EXE_browser-use`) with
-//! `ORANGE_PORT` / `ORANGE_SECRET` pointing at an in-process `Hub` +
+//! `BROWSER_USE_PORT` / `BROWSER_USE_SECRET` pointing at an in-process `Hub` +
 //! `FakeExtension` from `rust/tests/common/mod.rs`, speaks line-delimited
 //! JSON-RPC over its stdin/stdout, and asserts both the wire output and the
 //! exact commands the extension receives. The machine's legacy hub on 19455 is
@@ -73,14 +73,14 @@ struct McpClient {
 }
 
 impl McpClient {
-    /// Spawn `browser-use mcp` with `ORANGE_PORT`/`ORANGE_SECRET` in its env.
+    /// Spawn `browser-use mcp` with `BROWSER_USE_PORT`/`BROWSER_USE_SECRET` in its env.
     fn spawn(port: u16, secret: &str) -> Self {
         let routines = tempfile::tempdir().unwrap();
         let mut child = Command::new(env!("CARGO_BIN_EXE_browser-use"))
             .arg("mcp")
-            .env("ORANGE_SITE_TOOLS_DIR", routines.path())
-            .env("ORANGE_PORT", port.to_string())
-            .env("ORANGE_SECRET", secret)
+            .env("BROWSER_USE_SITE_TOOLS_DIR", routines.path())
+            .env("BROWSER_USE_PORT", port.to_string())
+            .env("BROWSER_USE_SECRET", secret)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

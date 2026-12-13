@@ -351,7 +351,7 @@ impl FakeExtension {
         let hello = json!({
             "type": "hello",
             "secret": secret,
-            "client": "gecko-orange",
+            "client": "browser-use",
             "version": "3.0.0",
             "userAgent": "browser-use-test",
         });

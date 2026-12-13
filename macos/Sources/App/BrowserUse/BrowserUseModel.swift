@@ -46,7 +46,7 @@ final class BrowserUseModel {
         var tint: Color {
             switch self {
             case .hubOnline: .green
-            case .starting, .waitingForExtension: .orange
+            case .starting, .waitingForExtension: .warningTint
             case .unauthorized, .error, .offline: .secondary
             }
         }
@@ -69,7 +69,7 @@ final class BrowserUseModel {
 
     /// - Parameter startsHub: pass `false` for previews and dev-tool launches
     ///   (`--dump-windows`, `--dump-status-menu`, `--render-*`), which must stay
-    ///   deterministic and never bind the hub port or touch `~/.orange-mcp`.
+    ///   deterministic and never bind the hub port or touch `~/.browser-use`.
     init(startsHub: Bool = true) {
         if startsHub {
             Task { [weak self] in
@@ -111,7 +111,7 @@ final class BrowserUseModel {
         )
         model.lastUpdated = Date()
         // Pre-filled so the render modes never call the secret FFI (which would
-        // create ~/.orange-mcp/secret).
+        // create ~/.browser-use/secret).
         model.secretInfo = SecretInfo(
             secret: "preview-secret-not-real",
             source: "preview",
@@ -366,7 +366,7 @@ final class BrowserUseModel {
     // MARK: - Secret
 
     /// Loads the shared secret through the FFI (which owns file creation and the
-    /// `ORANGE_SECRET` override). Cached until `force` is true.
+    /// `BROWSER_USE_SECRET` override). Cached until `force` is true.
     @discardableResult
     func loadSecretInfo(force: Bool = false) async -> SecretInfo? {
         if !force, let secretInfo { return secretInfo }

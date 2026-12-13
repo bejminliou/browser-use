@@ -16,7 +16,7 @@ typedef struct BuHub BuHub;
 typedef void (*BuStateCallback)(const char *status_json, void *ctx);
 
 /// Start the Tokio runtime and bind the Hub on 127.0.0.1:<port> (if port == 0, uses
-/// ORANGE_PORT or 19455). Loads/creates ~/.orange-mcp/secret (or ORANGE_SECRET).
+/// BROWSER_USE_PORT or 19455). Loads/creates ~/.browser-use/secret (or BROWSER_USE_SECRET).
 /// If `log_path` is non-NULL, hub log lines append to that file.
 /// On failure, returns NULL and sets `*err_out` (caller frees via `bu_free_string`).
 BuHub *bu_hub_start(
@@ -49,7 +49,7 @@ char *bu_hub_command_json(
     char **err_out
 );
 
-/// Load or atomically create ~/.orange-mcp/secret (or read ORANGE_SECRET).
+/// Load or atomically create ~/.browser-use/secret (or read BROWSER_USE_SECRET).
 /// Returns JSON `{"secret":"...","source":"...","setupCommand":"..."}`,
 /// or NULL + `*err_out` on failure. Free with `bu_free_string`.
 char *bu_secret_info_json(char **err_out);

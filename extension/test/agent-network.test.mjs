@@ -30,7 +30,7 @@ test("a missing request body is reported as null", () => {
 });
 
 test("form data is passed through as a structured object", () => {
-    const formData = { q: ["orange"], page: ["1"] };
+    const formData = { q: ["browser-use"], page: ["1"] };
     assert.deepEqual(extractRequestBody({ formData }), formData);
 });
 
@@ -55,29 +55,29 @@ const { requestFilter } = new Function(`${filterHelper}\nreturn { requestFilter 
 const urls = (...values) => values.map(url => ({ url }));
 
 test("the global flag does not make repeated URL tests alternate", () => {
-    const filter = requestFilter({ filter: "/orange/g" });
-    const matches = urls("orange", "orange", "orange").filter(filter);
+    const filter = requestFilter({ filter: "/browser-use/g" });
+    const matches = urls("browser-use", "browser-use", "browser-use").filter(filter);
 
     assert.equal(matches.length, 3);
 });
 
 test("the sticky flag is stripped too", () => {
-    const filter = requestFilter({ filter: "/orange/y" });
+    const filter = requestFilter({ filter: "/browser-use/y" });
 
-    assert.equal(filter({ url: "https://orange.test/" }), true);
-    assert.equal(filter({ url: "https://orange.test/" }), true);
+    assert.equal(filter({ url: "https://browser-use.test/" }), true);
+    assert.equal(filter({ url: "https://browser-use.test/" }), true);
 });
 
 test("other regular-expression flags are preserved", () => {
-    const filter = requestFilter({ filter: "/ORANGE/i" });
+    const filter = requestFilter({ filter: "/BROWSER-USE/i" });
 
-    assert.equal(filter({ url: "https://orange.test/" }), true);
+    assert.equal(filter({ url: "https://browser-use.test/" }), true);
 });
 
 test("method and status filters still apply", () => {
-    const filter = requestFilter({ filter: "orange", method: "post", status: 201 });
+    const filter = requestFilter({ filter: "browser-use", method: "post", status: 201 });
 
-    assert.equal(filter({ url: "https://orange.test/", method: "POST", status: 201 }), true);
-    assert.equal(filter({ url: "https://orange.test/", method: "GET", status: 201 }), false);
-    assert.equal(filter({ url: "https://orange.test/", method: "POST", status: 500 }), false);
+    assert.equal(filter({ url: "https://browser-use.test/", method: "POST", status: 201 }), true);
+    assert.equal(filter({ url: "https://browser-use.test/", method: "GET", status: 201 }), false);
+    assert.equal(filter({ url: "https://browser-use.test/", method: "POST", status: 500 }), false);
 });

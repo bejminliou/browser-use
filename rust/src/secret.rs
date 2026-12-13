@@ -1,9 +1,9 @@
 //! Shared-secret management.
 //!
 //! The secret is the only credential that protects the loopback WebSocket. It
-//! lives at `~/.orange-mcp/secret`, is generated once with 256 bits of entropy,
+//! lives at `~/.browser-use/secret`, is generated once with 256 bits of entropy,
 //! and is written with 0600 permissions inside a 0700 directory. A value
-//! supplied through `ORANGE_SECRET` takes precedence and is never written to
+//! supplied through `BROWSER_USE_SECRET` takes precedence and is never written to
 //! disk.
 //!
 //! Ported 1:1 from the legacy `src/secret.ts`; `ensureSecretPersisted` is gone
@@ -19,7 +19,7 @@ use std::time::Duration;
 use rand::RngCore;
 use subtle::ConstantTimeEq;
 
-/// Directory mode for `~/.orange-mcp`.
+/// Directory mode for `~/.browser-use`.
 pub const SECRET_DIR_MODE: u32 = 0o700;
 /// File mode for the secret file.
 pub const SECRET_FILE_MODE: u32 = 0o600;
@@ -49,9 +49,9 @@ impl SecretError {
     }
 }
 
-/// Absolute path of the persisted secret file: `$HOME/.orange-mcp/secret`.
+/// Absolute path of the persisted secret file: `$HOME/.browser-use/secret`.
 pub fn secret_path() -> PathBuf {
-    home_dir().join(".orange-mcp").join("secret")
+    home_dir().join(".browser-use").join("secret")
 }
 
 fn home_dir() -> PathBuf {
@@ -61,16 +61,16 @@ fn home_dir() -> PathBuf {
     }
 }
 
-/// The trimmed, non-empty `ORANGE_SECRET` value when the environment supplies
+/// The trimmed, non-empty `BROWSER_USE_SECRET` value when the environment supplies
 /// the secret.
 fn environment_secret() -> Option<String> {
-    std::env::var("ORANGE_SECRET")
+    std::env::var("BROWSER_USE_SECRET")
         .ok()
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
 }
 
-/// True when `ORANGE_SECRET` is supplying the secret (no file is used).
+/// True when `BROWSER_USE_SECRET` is supplying the secret (no file is used).
 pub fn secret_from_environment() -> bool {
     environment_secret().is_some()
 }
@@ -245,8 +245,8 @@ fn create_secret_file(path: &Path) -> Result<String, SecretError> {
     result
 }
 
-/// Return the shared secret, creating `~/.orange-mcp/secret` on first use.
-/// `ORANGE_SECRET`, when set to a non-empty value, overrides the file entirely.
+/// Return the shared secret, creating `~/.browser-use/secret` on first use.
+/// `BROWSER_USE_SECRET`, when set to a non-empty value, overrides the file entirely.
 pub async fn load_secret() -> Result<String, SecretError> {
     if let Some(secret) = environment_secret() {
         return Ok(secret);
@@ -263,7 +263,7 @@ pub async fn load_secret() -> Result<String, SecretError> {
 /// Secret plus provenance, used by `browser-use secret` and the FFI
 /// `bu_secret_info_json`.
 ///
-/// `source` is `"environment"` when `ORANGE_SECRET` supplied the value, else
+/// `source` is `"environment"` when `BROWSER_USE_SECRET` supplied the value, else
 /// the absolute secret file path as a string.
 /// `setup_command` is `await BrowserUseBridge.setSecret(<json string>)`.
 #[derive(Debug, Clone, serde::Serialize)]

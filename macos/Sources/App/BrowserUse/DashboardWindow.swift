@@ -106,7 +106,7 @@ struct DashboardWindow: View {
                model.phase == .unauthorized || model.phase == .error {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Color.warningTint)
                     .lineLimit(3)
                     .textSelection(.enabled)
             }
@@ -159,11 +159,11 @@ struct DashboardWindow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.orange.opacity(0.08))
+                .fill(Color.warningTint.opacity(0.08))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(Color.orange.opacity(0.18))
+                .strokeBorder(Color.warningTint.opacity(0.18))
         )
     }
 

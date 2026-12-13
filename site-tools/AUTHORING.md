@@ -42,7 +42,7 @@ structured results to large page dumps. Never interpolate arguments into code.
 
 A routine runs on demand. For automatic behavior on each visit, follow the
 [userscript guide](../extension/SITE_HOOKS.md). Default to personal scripts in
-`~/.orange-mcp/userscripts/<hostname>/`. Use document-start for early events
+`~/.browser-use/userscripts/<hostname>/`. Use document-start for early events
 and document-end or document-idle for DOM changes. Verify fresh loads, repeat
 navigation, history restore and unrelated routes. Keep page-visible markers
 free of private data. Verify the actual target even if a marker says ready.
@@ -74,5 +74,5 @@ risks, effects and verification evidence in review. Commit only portable files.
 Promotion copies the definition and refuses to overwrite a file. It does not
 push, update running MCP clients or remove your local override. After review
 and merge, rebuild and distribute the app. Check the bundled source with
-`ORANGE_SITE_TOOLS_DIR="$(mktemp -d)" target/debug/browser-use site-tool inspect help_heading`.
+`BROWSER_USE_SITE_TOOLS_DIR="$(mktemp -d)" target/debug/browser-use site-tool inspect help_heading`.
 Remove a personal override with delete only when you intend to discard it.

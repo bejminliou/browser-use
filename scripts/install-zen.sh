@@ -4,7 +4,7 @@ set +x
 set -euo pipefail
 umask 077
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
-unset ORANGE_SECRET ORANGE_PORT
+unset BROWSER_USE_SECRET BROWSER_USE_PORT
 self="${BASH_SOURCE[0]}"
 support="$HOME/Library/Application Support"
 state="$support/Browser Use"
@@ -33,7 +33,7 @@ Configure Browser Use in this harness for my user account. Use the harness's sup
 
 Command: $cli
 Arguments: ["mcp"]
-Environment: {"ORANGE_PORT":"$port"}
+Environment: {"BROWSER_USE_PORT":"$port"}
 
 Launch "$app" if needed. The app owns the hub. Do not start a second hub or put a secret in the configuration. Reload MCP, verify tools/list includes browser_snapshot, browser_upload and browser_site_tool, then call browser_tabs with action=list. Report any restart or permission I still need.
 
@@ -232,7 +232,7 @@ main() {
     [[ "$(uname)" == Darwin && "$EUID" != 0 ]] || fail "Run as your regular macOS account."
     port=$(defaults read com.browser-use.menubar browserUsePort 2>/dev/null || echo 19455)
     [[ "$port" =~ ^[1-9][0-9]{0,4}$ && "$port" -le 65535 ]] || fail "Invalid Browser Use port."
-    export ORANGE_PORT="$port"
+    export BROWSER_USE_PORT="$port"
     if [[ "$mode" == prompt ]]; then prompt; return; fi
     zen=
     for candidate in /Applications/Zen{\ Browser,}.app "$HOME"/Applications/Zen{\ Browser,}.app; do
@@ -260,7 +260,6 @@ main() {
         preferences
         [[ "$mode" != check ]] || return 0
         echo "This installs Browser Use.app in ~/Applications and opens its XPI for approval."
-        echo "Disable the agent in older combined Orange builds first to avoid competing connections."
     else
         echo "This restores the previous Zen preferences. The unsigned extension may stop loading."
     fi
@@ -304,7 +303,7 @@ main() {
         fi
         sleep 2
     done
-    fail "Pairing not verified. Check the XPI approval and disable any old combined Orange bridge, then rerun."
+    fail "Pairing not verified. Check the XPI approval and Browser Use connection, then rerun."
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

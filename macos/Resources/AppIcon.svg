@@ -9,7 +9,7 @@
       <stop offset="0%" stop-color="#FFFFFF"/>
       <stop offset="100%" stop-color="#D6D8E0"/>
     </linearGradient>
-    <linearGradient id="orange-grad" x1="404" y1="404" x2="620" y2="620" gradientUnits="userSpaceOnUse">
+    <linearGradient id="center-grad" x1="404" y1="404" x2="620" y2="620" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#FF8A3D"/>
       <stop offset="100%" stop-color="#FF5200"/>
     </linearGradient>
@@ -20,5 +20,5 @@
 
   <path d="M 826.89 427.62 A 326 326 0 1 1 698.99 244.96" stroke="url(#white-grad)" stroke-width="56" stroke-linecap="round"/>
   <path d="M 305.29 567.39 A 214 214 0 1 1 389.25 687.30" stroke="url(#white-grad)" stroke-width="56" stroke-linecap="round"/>
-  <circle cx="512" cy="512" r="108" fill="url(#orange-grad)"/>
+  <circle cx="512" cy="512" r="108" fill="url(#center-grad)"/>
 </svg>

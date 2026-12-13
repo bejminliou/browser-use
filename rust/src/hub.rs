@@ -86,7 +86,7 @@ pub struct ExtensionInfo {
     pub browser: Option<String>,
     pub protocol: Option<String>,
     pub connected_at_ms: Option<u64>,
-    /// Legacy-compatible `client` field (`gecko-orange`) kept for the CLI's
+    /// Extension client name used by the CLI's
     /// `Extension:` status line and the Swift `BrowserUseStatus` model.
     pub client: Option<String>,
     pub user_agent: Option<String>,
@@ -1507,7 +1507,7 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// Resolve the hub port from an optional raw `ORANGE_PORT`-style string.
+/// Resolve the hub port from an optional raw `BROWSER_USE_PORT`-style string.
 ///
 /// Invalid values fall back to `DEFAULT_PORT` after a stderr warning; use
 /// [`try_resolve_port`] when a hard error is required (the CLI).
@@ -1521,12 +1521,12 @@ pub fn resolve_port(raw: Option<&str>) -> u16 {
     }
 }
 
-/// Fallible [`resolve_port`]: validates `ORANGE_PORT` exactly like the legacy
+/// Fallible [`resolve_port`]: validates `BROWSER_USE_PORT` exactly like the legacy
 /// hub (`1..=65535` integer).
 pub fn try_resolve_port(raw: Option<&str>) -> Result<u16, String> {
     let raw = match raw {
         Some(value) => value.to_string(),
-        None => std::env::var("ORANGE_PORT").unwrap_or_default(),
+        None => std::env::var("BROWSER_USE_PORT").unwrap_or_default(),
     };
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -1535,7 +1535,7 @@ pub fn try_resolve_port(raw: Option<&str>) -> Result<u16, String> {
     match trimmed.parse::<u32>() {
         Ok(port) if (1..=65_535).contains(&port) => Ok(port as u16),
         _ => Err(format!(
-            "ORANGE_PORT must be an integer between 1 and 65535 (got \"{raw}\")"
+            "BROWSER_USE_PORT must be an integer between 1 and 65535 (got \"{raw}\")"
         )),
     }
 }

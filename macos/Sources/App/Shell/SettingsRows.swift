@@ -36,7 +36,7 @@ struct LaunchAtLoginToggle: View {
             if let error = settings.launchAtLoginError {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Color.warningTint)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

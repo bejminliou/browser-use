@@ -73,7 +73,6 @@ window.fixtureRuns = (window.fixtureRuns || 0) + 1;"#
     assert!(Command::new("node")
         .args(["extension/scripts/userscripts.mjs", "stage"])
         .arg(&src)
-        .arg("--personal")
         .env("BROWSER_USE_USERSCRIPTS_DIR", scripts)
         .status()
         .unwrap()

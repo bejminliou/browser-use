@@ -16,7 +16,7 @@ struct AppMain: App {
     init() {
         // Dev-tool launches (--dump-windows, --dump-status-menu, --render-*) and
         // the one-shot login-item CLI modes must be hub-free: no port binding,
-        // no ~/.orange-mcp access.
+        // no ~/.browser-use access.
         let model = BrowserUseModel(startsHub: LaunchArguments.startsInProcessHub)
         let settings = ShellSettings()
         _model = State(initialValue: model)

@@ -4,7 +4,7 @@
 //!
 //! Ported from the legacy `test/cli.test.ts`. Every hub binds an ephemeral
 //! port; the machine-wide legacy hub on 19455 is never touched (the child
-//! process gets `ORANGE_PORT` / `ORANGE_SECRET` explicitly).
+//! process gets `BROWSER_USE_PORT` / `BROWSER_USE_SECRET` explicitly).
 
 mod common;
 
@@ -63,8 +63,8 @@ async fn run_cli_with_secret(port: u16, secret: &str, args: &[&str]) -> CliResul
     let task = tokio::task::spawn_blocking(move || {
         let output = std::process::Command::new(env!("CARGO_BIN_EXE_browser-use"))
             .args(&args)
-            .env("ORANGE_PORT", port.to_string())
-            .env("ORANGE_SECRET", &secret)
+            .env("BROWSER_USE_PORT", port.to_string())
+            .env("BROWSER_USE_SECRET", &secret)
             .output()
             .expect("failed to spawn the browser-use binary");
         CliResult {
@@ -157,8 +157,8 @@ async fn help_version_and_unknown_command_contract() {
         "--llms index|full",
         "-h, --help",
         "-v, --version",
-        "ORANGE_PORT",
-        "ORANGE_SECRET",
+        "BROWSER_USE_PORT",
+        "BROWSER_USE_SECRET",
     ] {
         assert!(
             help.stdout.contains(expected),
@@ -226,7 +226,7 @@ async fn secret_prints_the_legacy_block_and_rejects_arguments() {
     output.assert_stderr_empty();
     let expected = format!(
         "Secret: {TEST_SECRET}\n\
-         Source: ORANGE_SECRET\n\
+         Source: BROWSER_USE_SECRET\n\
          \n\
          Paste this once into Zen (about:debugging -> Browser Use -> Inspect -> Console):\n\
          await BrowserUseBridge.setSecret(\"{TEST_SECRET}\")\n"
@@ -279,7 +279,7 @@ async fn status_offline_exits_one_with_the_peer_message() {
 
 #[tokio::test]
 async fn status_unauthorized_reports_the_secret_mismatch() {
-    // Hub expects a different secret than the CLI's ORANGE_SECRET.
+    // Hub expects a different secret than the CLI's BROWSER_USE_SECRET.
     let (hub, port) = start_hub_with_secret(&format!("{TEST_SECRET}00")).await;
 
     let output = run_cli(port, &["status"]).await;
@@ -320,7 +320,7 @@ async fn status_online_reports_hub_extension_peers_and_tabs() {
     assert!(
         output
             .stdout
-            .contains("Extension: connected (gecko-orange 3.0.0)\n"),
+            .contains("Extension: connected (browser-use 3.0.0)\n"),
         "missing extension line: {:?}",
         output.stdout
     );

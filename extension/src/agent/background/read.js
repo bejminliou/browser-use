@@ -709,7 +709,7 @@ const HARNESS_READ_TIMEOUT_MS = 20000;
 // subtrees, and cap the result.
 const READ_FALLBACK_CODE = `
 (function () {
-    var SKIP = { script: 1, style: 1, noscript: 1, template: 1, head: 1, meta: 1, link: 1, title: 1, base: 1, param: 1, source: 1, track: 1, wbr: 1, object: 1, embed: 1, svg: 1, canvas: 1, "orange-palette": 1 };
+    var SKIP = { script: 1, style: 1, noscript: 1, template: 1, head: 1, meta: 1, link: 1, title: 1, base: 1, param: 1, source: 1, track: 1, wbr: 1, object: 1, embed: 1, svg: 1, canvas: 1 };
     var MAX = 6000000;
     var chars = 0;
     var truncated = false;

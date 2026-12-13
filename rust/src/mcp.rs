@@ -18,7 +18,7 @@ use crate::{SERVER_NAME, VERSION};
 
 /// Default hub port, mirrored from `hub::DEFAULT_PORT`.
 ///
-/// MCP mode resolves `ORANGE_PORT` locally instead of importing `hub` so the
+/// MCP mode resolves `BROWSER_USE_PORT` locally instead of importing `hub` so the
 /// module dependency DAG (mcp never imports hub) stays clean.
 const DEFAULT_PORT: u16 = 19_455;
 
@@ -257,9 +257,9 @@ fn log(line: &str) {
     eprintln!("[{SERVER_NAME}] {line}");
 }
 
-/// Resolve the hub port from `ORANGE_PORT` (mirrors `hub::resolve_port`).
+/// Resolve the hub port from `BROWSER_USE_PORT` (mirrors `hub::resolve_port`).
 fn resolve_port() -> u16 {
-    let Ok(raw) = std::env::var("ORANGE_PORT") else {
+    let Ok(raw) = std::env::var("BROWSER_USE_PORT") else {
         return DEFAULT_PORT;
     };
     let trimmed = raw.trim();
@@ -270,7 +270,7 @@ fn resolve_port() -> u16 {
         Ok(port) if (1..=65_535).contains(&port) => port as u16,
         _ => {
             log(&format!(
-                "ORANGE_PORT must be an integer between 1 and 65535 (got \"{raw}\"); using {DEFAULT_PORT}"
+                "BROWSER_USE_PORT must be an integer between 1 and 65535 (got \"{raw}\"); using {DEFAULT_PORT}"
             ));
             DEFAULT_PORT
         }

@@ -5,7 +5,6 @@ cd "$(dirname "$0")/.."
 if [[ "${1:-}" != --installer ]]; then
     just test
     just test-extension
-    just extension
 fi
 
 # Combine the native app from just build with the other Mac architecture.
@@ -17,11 +16,11 @@ esac
 target="$other-apple-darwin"
 stage=$(mktemp -d build/installer.XXXXXX)
 trap 'rm -rf "$stage"' EXIT
-ORANGE_SITE_TOOLS_DIR="$stage/empty" target/release/browser-use site-tool check
+BROWSER_USE_SITE_TOOLS_DIR="$stage/empty" target/release/browser-use site-tool check
 mkdir "$stage/files"
 app="$stage/files/Browser Use.app"
 ditto "build/Browser Use.app" "$app"
-cp build/browser-use.xpi "$stage/files/"
+node extension/scripts/userscripts.mjs release "$stage/files"
 cargo +stable build --locked --release --target "$target"
 export BROWSER_USE_CARGO_PROFILE="$target/release"
 swift build --package-path macos --arch "$other" -c release

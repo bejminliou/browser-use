@@ -2042,7 +2042,7 @@
     // dropped so cookie modals and loading spinners do not pollute reads.
     const READ_SKIP_TAGS = new Set([
         "script", "style", "noscript", "template", "head", "meta", "link",
-        "title", "base", "param", "source", "track", "wbr", "object", "embed", "svg", "canvas", "orange-palette",
+        "title", "base", "param", "source", "track", "wbr", "object", "embed", "svg", "canvas",
     ]);
 
     const READ_MAX_CHARS = 6_000_000;

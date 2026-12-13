@@ -35,7 +35,7 @@ open() {
             [[ "$3" == "$state/browser-use.xpi" ]]
             unzip -tq "$3" >/dev/null
             [[ "$(stat -f %Lp "$managed")" == 600 ]]
-            [[ "$(plutil -extract data.pairing.secret raw "$managed")" == "$(cat "$HOME/.orange-mcp/secret")" ]]
+            [[ "$(plutil -extract data.pairing.secret raw "$managed")" == "$(cat "$HOME/.browser-use/secret")" ]]
             touch "$sandbox/approved";;
         *) exit 1;;
     esac
@@ -45,9 +45,10 @@ run_fixture() ( main "$@" <<< y )
 run_fixture > "$sandbox/install"
 [[ -e "$sandbox/approved" && ! -e "$managed" ]]
 grep -q 'Browser Use connected' "$sandbox/install"
+grep -q 'BROWSER_USE_PORT' "$sandbox/clipboard"
 grep -q 'browser_site_tool' "$sandbox/clipboard"
 grep -Fq "$cli" "$sandbox/clipboard"
-if grep -qFf "$HOME/.orange-mcp/secret" "$sandbox/install" "$sandbox/clipboard"; then exit 1; fi
+if grep -qFf "$HOME/.browser-use/secret" "$sandbox/install" "$sandbox/clipboard"; then exit 1; fi
 grep -q 'xpinstall.signatures.required", false' "$profile/user.js"
 cp "$profile/user.js" "$sandbox/after"
 rm "$sandbox/launched"

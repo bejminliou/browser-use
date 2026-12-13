@@ -7,7 +7,7 @@ import { Script } from "node:vm";
 
 const extension = fileURLToPath(new URL("../", import.meta.url));
 const shared = resolve(extension, "../userscripts");
-const personal = process.env.BROWSER_USE_USERSCRIPTS_DIR || join(homedir(), ".orange-mcp/userscripts");
+const personal = process.env.BROWSER_USE_USERSCRIPTS_DIR || join(homedir(), ".browser-use/userscripts");
 const hostname = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
 const timings = new Map(["document-start", "document-end", "document-idle"].map(t => [t, t.replace("-", "_")]));
 
@@ -99,22 +99,32 @@ export function stage(destination, scripts) {
     writeFileSync(file, JSON.stringify(manifest, null, 2) + "\n");
 }
 
-function main(action, option, flag) {
-    const includePersonal = (action === "stage" ? flag : option) === "--personal";
-    if (includePersonal) mkdirSync(personal, { recursive: true, mode: 0o700 });
-    const scripts = collect(includePersonal ? [shared, personal] : [shared]);
+export function scriptsFor(action, local = personal) {
+    if (action === "build" || action === "stage") {
+        mkdirSync(local, { recursive: true, mode: 0o700 });
+        return collect([shared, local]);
+    }
+    return collect([shared]);
+}
+
+function main(action, option) {
+    // Release packaging always builds directly into its own staging directory.
+    const release = action === "release";
+    if (release && !option) throw Error("Expected release <directory>");
+    const scripts = scriptsFor(action);
     for (const [path, { name, entry }] of scripts)
         console.log(path, name, entry.run_at, entry.matches.join(", "));
     if (action === "check") return;
-    if (action === "stage" && option && option !== "--personal") return stage(option, scripts);
-    if (!["build", "lint"].includes(action)) throw Error("Expected build, check, lint or stage <directory>");
+    if (action === "stage" && option) return stage(option, scripts);
+    if (!release && !["build", "lint"].includes(action)) throw Error("Unknown userscript command");
     const work = mkdtempSync(join(tmpdir(), "browser-use-"));
     try {
         const src = join(work, "src");
         stage(src, scripts);
-        const args = [action, "--source-dir", src];
-        if (action === "build") args.push("--artifacts-dir", resolve(extension, "../build"),
-            "--filename", includePersonal ? "browser-use-personal.xpi" : "browser-use.xpi", "--overwrite-dest");
+        const args = [release ? "build" : action, "--source-dir", src];
+        if (release || action === "build") args.push("--artifacts-dir",
+            release ? resolve(option) : resolve(extension, "../build"),
+            "--filename", "browser-use.xpi", "--overwrite-dest");
         const result = spawnSync("web-ext", args, { stdio: "inherit" });
         if (result.error) throw result.error;
         process.exitCode = result.status ?? 1;

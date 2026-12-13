@@ -65,9 +65,9 @@ Options:
   -v, --version      show version
 
 Environment:
-  ORANGE_SITE_TOOLS_DIR  local routines (default ~/.orange-mcp/site-tools)
-  ORANGE_PORT     hub port (default 19455)
-  ORANGE_SECRET   shared secret (overrides ~/.orange-mcp/secret)
+  BROWSER_USE_SITE_TOOLS_DIR  local routines (default ~/.browser-use/site-tools)
+  BROWSER_USE_PORT     hub port (default 19455)
+  BROWSER_USE_SECRET   shared secret (overrides ~/.browser-use/secret)
 "#;
 
 fn help_text() -> String {
@@ -129,7 +129,7 @@ async fn secret_command(argv: &[String]) -> Result<i32, String> {
 
     let secret = secret::load_secret().await.map_err(|error| error.0)?;
     let source = if secret::secret_from_environment() {
-        "ORANGE_SECRET".to_string()
+        "BROWSER_USE_SECRET".to_string()
     } else {
         secret::secret_path().display().to_string()
     };
@@ -354,10 +354,10 @@ async fn read_command(argv: &[String]) -> Result<i32, String> {
 
 // ── Command plumbing ─────────────────────────────────────────────────────
 
-/// Resolve the hub port from `ORANGE_PORT` (default 19455). Invalid values are
-/// a hard `Error: ORANGE_PORT must be …` failure, exactly like the legacy CLI.
+/// Resolve the hub port from `BROWSER_USE_PORT` (default 19455). Invalid values are
+/// a hard `Error: BROWSER_USE_PORT must be …` failure, exactly like the legacy CLI.
 fn resolve_port() -> Result<u16, String> {
-    let raw = std::env::var("ORANGE_PORT").ok();
+    let raw = std::env::var("BROWSER_USE_PORT").ok();
     hub::try_resolve_port(raw.as_deref())
 }
 
@@ -525,7 +525,7 @@ fn format_status_error(port: u16, error: &PeerError) -> String {
             format!("Hub: port {port} is not a usable browser-use hub"),
             format!("Reason: {}", error.message),
             String::new(),
-            "Stop the other service or set ORANGE_PORT.".to_string(),
+            "Stop the other service or set BROWSER_USE_PORT.".to_string(),
         ],
     };
 

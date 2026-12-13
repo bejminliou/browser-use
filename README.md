@@ -15,8 +15,7 @@ silicon. No package manager, build tools or administrator account are needed.
 Only run a copy you trust. This local build is ad-hoc signed and macOS may
 require approval.
 
-1. Save open work. If using the old combined Orange extension, update or
-   disable it first. Review the selected profile and type `y` to continue.
+1. Save open work. Review the selected profile and type `y` to continue.
 2. Zen restarts. Approve **Browser Use** in its extension prompt. Private-window
    access is optional. If the prompt is missing, use **Install Add-on From File**
    in `about:addons` with `~/Library/Application Support/Browser Use/browser-use.xpi`.
@@ -74,23 +73,27 @@ use Node.js 20+, npm and `web-ext` on your PATH.
    Firefox require signing.
 3. For the first manual pairing, run `browser-use secret` and paste the
    setup command into **Browser Use → Inspect → Console** in `about:debugging`.
-   Keep the secret private. Disable any old combined Orange bridge first.
+   Keep the secret private.
 4. Run `browser-use status` and reload existing tabs to inject the extension.
 
 For a release build, `just build` produces `build/Browser Use.app`.
 `just install` stops the running app, replaces `/Applications/Browser Use.app`
 and links its CLI in `~/.local/bin`. Launch the installed app before using MCP.
 
-### Choose an extension build
+### Update Browser Use
 
-| Contents | Build only | Build and open in Zen | Output under `build/` |
-| --- | --- | --- | --- |
-| Shared and personal | `just userscripts` | `just ext` | `browser-use-personal.xpi` |
-| Shared only | `just extension` | `just install-extension` | `browser-use.xpi` |
+Run `just ext` to build `build/browser-use.xpi` and open it in Zen.
+Use `just extension` to build the same file without opening Zen.
+The XPI includes [userscripts](extension/SITE_HOOKS.md) from this checkout
+and your local `~/.browser-use/userscripts/` directory. For distribution,
+use `just installer` or `just release`. They automatically exclude local scripts.
 
-Both builds use the same add-on ID. Installing one replaces the other.
-Keep the personal XPI private. After a shared update, run `just ext` again
-to restore your [personal userscripts](extension/SITE_HOOKS.md).
+Browser Use keeps its pairing secret, site tools and userscripts under
+`~/.browser-use/`. When upgrading from a different data directory, copy
+`secret`, `site-tools/` and `userscripts/` there before the first launch.
+Keep the directory owner-only and the secret at mode 0600. To override
+defaults, use `BROWSER_USE_PORT`, `BROWSER_USE_SECRET`,
+`BROWSER_USE_SITE_TOOLS_DIR` or `BROWSER_USE_USERSCRIPTS_DIR`.
 
 ### Test and package
 
@@ -106,7 +109,7 @@ On Intel use `aarch64-apple-darwin`.
 
 | Command | Output |
 | --- | --- |
-| `just installer` | `build/Install Browser Use.command` with the universal app and shared XPI |
+| `just installer` | `build/Install Browser Use.command` with the universal app and Browser Use XPI |
 | `just test-installer` | A fresh installer and a smoke test in a temporary home |
 | `just release` | Rust, app and extension tests followed by the installer and `BrowserUse.zip` |
 
@@ -151,8 +154,8 @@ browser-use --help
   `browser_site_tool` with `{"action":"guide"}` for an in-session example.
   See [authoring](site-tools/AUTHORING.md) to contribute shared routines
   or [userscripts](extension/SITE_HOOKS.md) for automatic page behavior.
-  Put personal `.user.js` files in `~/.orange-mcp/userscripts/<hostname>/`
-  and run `just ext` to open the personal build in Zen.
+  Put personal `.user.js` files in `~/.browser-use/userscripts/<hostname>/`
+  and run `just ext` to update Browser Use in Zen.
 
 ## Repository layout
 

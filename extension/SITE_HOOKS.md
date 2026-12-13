@@ -15,7 +15,7 @@ when the MCP client and menu bar app are closed.
 ## Add a script
 
 With Node 20+, web-ext and just installed, create a file such as
-`~/.orange-mcp/userscripts/example.org/reading-width.user.js`. The example
+`~/.browser-use/userscripts/example.org/reading-width.user.js`. The example
 below illustrates a site that exposes an article width CSS variable.
 
 ```js
@@ -30,7 +30,7 @@ document.documentElement.style.setProperty("--article-width", "80ch");
 ```
 
 From the repository root run `just ext` to validate scripts, build
-`build/browser-use-personal.xpi` and open it in Zen. Approve the update to Browser Use, then open a fresh page.
+`build/browser-use.xpi` and open it in Zen. Approve the update to Browser Use, then open a fresh page.
 The add-on ID stays the same. No new pairing or second bridge is needed.
 The agent should verify the behavior through Browser Use MCP in an owned
 background tab, including reload, other routes and relevant SPA transitions.
@@ -39,11 +39,11 @@ background tab, including reload, other routes and relevant SPA transitions.
 - To disable it, append `.disabled` to the filename and rebuild and install.
   Re-enable by removing the suffix and repeating. Reload existing pages.
   Removing code does not undo settings it already changed.
-- To restore the public version, install `build/browser-use.xpi` from
-  `just extension`. Public updates replace personal builds. Rebuild the
-  personal XPI against the updated checkout to restore your scripts.
+- Use `just installer` or `just release` when distributing Browser Use.
+  These commands exclude scripts from your home directory. Run `just ext`
+  after installing a release to apply your local scripts again.
 - Override the private source directory with `BROWSER_USE_USERSCRIPTS_DIR`.
-  Never distribute a personal XPI. Its JavaScript is readable in the archive.
+  Keep your local XPI private. Its JavaScript is readable in the archive.
 
 ## Supported format
 
@@ -69,7 +69,7 @@ code with access to the page. Review sources and keep secrets out of them.
 Path matching happens on document creation. For single-page apps, register
 on the necessary entry paths, re-check the current route on each transition
 and make changes idempotent. Prefer a site event or a bounded observer.
-Check existing Orange rules before moving a script to avoid duplicate effects.
+Check other installed userscripts before moving a script to avoid duplicate effects.
 
 ## Shared scripts
 
@@ -80,11 +80,10 @@ a working example. It marks loading and ready states in
 `data-browser-use-youtube-revision`. These page-visible markers are hints.
 Always verify the actual target before acting.
 
-The builder scans shared scripts first, then personal scripts only when
-requested. Duplicate paths fail. The source manifest is a template. Build
+The builder scans shared scripts first, then local scripts for development builds. Duplicate paths fail. The source manifest is a template. Build
 and lint use temporary copies. For unpacked development, run
 `node extension/scripts/userscripts.mjs stage build/dev-addon` with a fresh
-destination, optionally appending `--personal`. Load its manifest in Zen.
+destination. Load its manifest in Zen.
 
 Run `just test-extension`, `just extension`, `(cd extension && npm run lint)`
 and `FIREFOX_BIN="/Applications/Zen Browser.app/Contents/MacOS/zen" just test-firefox`.

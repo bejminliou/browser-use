@@ -4,7 +4,7 @@ import AppKit
 ///
 /// Every render uses `BrowserUseModel.preview()`, so committed screenshots never
 /// contain a real secret or the user's tab list — and the render modes never
-/// start the in-process hub or touch `~/.orange-mcp`.
+/// start the in-process hub or touch `~/.browser-use`.
 @MainActor
 enum BrowserUseDevTools {
 

@@ -15,7 +15,7 @@ async fn call(peer: &PeerClient, args: Value) -> Result<String, String> {
 #[tokio::test]
 async fn author_discover_run_and_remove_routines() {
     let dir = tempfile::tempdir().unwrap();
-    std::env::set_var("ORANGE_SITE_TOOLS_DIR", dir.path());
+    std::env::set_var("BROWSER_USE_SITE_TOOLS_DIR", dir.path());
     let mut server = TestServer::start().await;
     let peer = PeerClient::new(server.port, test_secret());
     let url = "https://example.test/watch?v=1";
@@ -250,9 +250,9 @@ async fn cli_round_trip() {
         let invoke=|args:&[&str]| {
             let output=std::process::Command::new(env!("CARGO_BIN_EXE_browser-use"))
                 .arg("site-tool").args(args)
-                .env("ORANGE_SITE_TOOLS_DIR",&folder)
-                .env("ORANGE_SECRET",test_secret())
-                .env("ORANGE_PORT",port.to_string())
+                .env("BROWSER_USE_SITE_TOOLS_DIR",&folder)
+                .env("BROWSER_USE_SECRET",test_secret())
+                .env("BROWSER_USE_PORT",port.to_string())
                 .output().unwrap();
             assert!(output.status.success(),"{}",String::from_utf8_lossy(&output.stderr));
             String::from_utf8(output.stdout).unwrap()
@@ -280,8 +280,8 @@ fn distributed_catalog_and_private_overrides() {
         let mut child = Command::new(env!("CARGO_BIN_EXE_browser-use"))
             .current_dir(dir.path())
             .arg("mcp")
-            .env("ORANGE_SITE_TOOLS_DIR", dir.path())
-            .env("ORANGE_SECRET", test_secret())
+            .env("BROWSER_USE_SITE_TOOLS_DIR", dir.path())
+            .env("BROWSER_USE_SECRET", test_secret())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -347,8 +347,8 @@ fn promote_offline_without_overwriting_or_crossing_host_boundaries() {
         std::process::Command::new(env!("CARGO_BIN_EXE_browser-use"))
             .current_dir(dir)
             .env("HOME", dir)
-            .env_remove("ORANGE_SECRET")
-            .env("ORANGE_SITE_TOOLS_DIR", dir.join("personal"))
+            .env_remove("BROWSER_USE_SECRET")
+            .env("BROWSER_USE_SITE_TOOLS_DIR", dir.join("personal"))
             .arg("site-tool")
             .args(args)
             .output()
@@ -384,5 +384,5 @@ fn promote_offline_without_overwriting_or_crossing_host_boundaries() {
     fs::write(&published, "keep").unwrap();
     assert!(!run(&promote));
     assert_eq!(fs::read_to_string(published).unwrap(), "keep");
-    assert!(!dir.join(".orange-mcp/secret").exists());
+    assert!(!dir.join(".browser-use/secret").exists());
 }

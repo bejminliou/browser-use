@@ -2,7 +2,7 @@
 //! legacy file exercised the CLI; the CLI has its own target, and this file
 //! covers the filesystem/permission/race behavior at the module level).
 //!
-//! All tests mutate process-global `HOME` / `ORANGE_SECRET`, so they serialize
+//! All tests mutate process-global `HOME` / `BROWSER_USE_SECRET`, so they serialize
 //! on one static mutex and restore the previous environment on drop.
 
 use std::ffi::OsString;
@@ -24,7 +24,7 @@ fn lock_environment() -> MutexGuard<'static, ()> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Set a throwaway `HOME`, clear `ORANGE_SECRET`, and restore both on drop.
+/// Set a throwaway `HOME`, clear `BROWSER_USE_SECRET`, and restore both on drop.
 struct EnvGuard {
     previous_home: Option<OsString>,
     previous_secret: Option<OsString>,
@@ -34,15 +34,15 @@ impl EnvGuard {
     fn isolate(home: &Path) -> Self {
         let guard = Self {
             previous_home: std::env::var_os("HOME"),
-            previous_secret: std::env::var_os("ORANGE_SECRET"),
+            previous_secret: std::env::var_os("BROWSER_USE_SECRET"),
         };
         std::env::set_var("HOME", home);
-        std::env::remove_var("ORANGE_SECRET");
+        std::env::remove_var("BROWSER_USE_SECRET");
         guard
     }
 
     fn set_environment_secret(&self, secret: &str) {
-        std::env::set_var("ORANGE_SECRET", secret);
+        std::env::set_var("BROWSER_USE_SECRET", secret);
     }
 }
 
@@ -53,8 +53,8 @@ impl Drop for EnvGuard {
             None => std::env::remove_var("HOME"),
         }
         match &self.previous_secret {
-            Some(secret) => std::env::set_var("ORANGE_SECRET", secret),
-            None => std::env::remove_var("ORANGE_SECRET"),
+            Some(secret) => std::env::set_var("BROWSER_USE_SECRET", secret),
+            None => std::env::remove_var("BROWSER_USE_SECRET"),
         }
     }
 }
@@ -68,9 +68,9 @@ fn permissions_mode(path: &Path) -> u32 {
         & 0o777
 }
 
-/// `~/.orange-mcp` inside the temporary HOME.
+/// `~/.browser-use` inside the temporary HOME.
 fn secret_dir(home: &Path) -> PathBuf {
-    home.join(".orange-mcp")
+    home.join(".browser-use")
 }
 
 // ── Pure helpers ─────────────────────────────────────────────────────────
@@ -95,7 +95,7 @@ fn secret_path_is_absolute_under_home() {
 
     let path = secret_path();
     assert!(path.is_absolute());
-    assert_eq!(path, temp.path().join(".orange-mcp").join("secret"));
+    assert_eq!(path, temp.path().join(".browser-use").join("secret"));
 }
 
 // ── Creation + permissions ───────────────────────────────────────────────
@@ -238,10 +238,10 @@ async fn concurrent_first_runs_agree_on_one_secret() {
     assert_eq!(entries, vec!["secret".to_string()]);
 }
 
-// ── ORANGE_SECRET override ───────────────────────────────────────────────
+// ── BROWSER_USE_SECRET override ───────────────────────────────────────────────
 
 #[tokio::test]
-async fn orange_secret_overrides_disk_and_never_creates_the_file() {
+async fn browser_use_secret_overrides_disk_and_never_creates_the_file() {
     let _lock = lock_environment();
     let temp = tempfile::tempdir().expect("tempdir");
     let env = EnvGuard::isolate(temp.path());
@@ -252,7 +252,7 @@ async fn orange_secret_overrides_disk_and_never_creates_the_file() {
     assert_eq!(secret, "env-secret-123");
     assert!(
         !secret_dir(temp.path()).exists(),
-        "ORANGE_SECRET must never create ~/.orange-mcp"
+        "BROWSER_USE_SECRET must never create ~/.browser-use"
     );
 
     let info = load_secret_info().await.expect("secret info");
