@@ -16,7 +16,7 @@ mod site_tools;
 pub mod tools;
 
 /// Crate version reported by the MCP server and `browser-use --version`.
-pub const VERSION: &str = "0.1.0";
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Server name reported by the MCP server and used in log prefixes.
 pub const SERVER_NAME: &str = "browser-use";
