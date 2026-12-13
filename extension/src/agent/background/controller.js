@@ -7,6 +7,7 @@
 import { diffSnapshots, computeSnapshotDelta, snapshotComparisonText } from "./diff.js";
 import { readUrl } from "./read.js";
 import { takeScreenshot } from "./screenshot.js";
+import { clearFrames, frameRoute } from "./frames.js";
 import * as Network from "./network.js";
 
 const PAGE_TIMEOUT = 120000;
@@ -632,20 +633,18 @@ export class AgentController {
             }
         };
 
+        const route = frameRoute(id, action, params, timeoutMs);
         const send = async () => {
             if (params.focus === true) await focusTab();
-
-            return browser.tabs.sendMessage(id, {
-                target: "agent-page",
-                action,
-                params,
-                timeoutMs,
-            });
+            return route.send();
         };
 
         const settle = async result => {
             if (!settles) return result;
-            return await settleAfterAction(id, previousUrl, result, 120);
+            const settled = await settleAfterAction(id, previousUrl, result, 120);
+            if (settled?.navigated || !route.frameId) return settled;
+            const child = await route.navigation();
+            return child ? { ok: true, ...settled, ...child } : settled;
         };
 
         try {
@@ -667,7 +666,13 @@ export class AgentController {
                             ...navigation,
                         };
                     }
-                } else {
+                }
+                if (route.frameId) {
+                    const child = await route.navigation();
+                    if (child) return { ok: true, ...child };
+                    throw error;
+                }
+                if (!settles) {
                     // Perception/state actions can also race a redirect or an
                     // async navigation the page started on its own.  Wait for
                     // that navigation to settle before retrying against the
@@ -1020,7 +1025,7 @@ export class AgentController {
         let results;
         try {
             results = await browser.scripting.executeScript({
-                target: { tabId: Number(tabId) },
+                target: { tabId: Number(tabId), frameIds: [params.frameId ?? 0] },
                 world: "MAIN",
                 func,
             });
@@ -1110,6 +1115,7 @@ export class AgentController {
         try {
             const results = await browser.tabs.executeScript(Number(tabId), {
                 code: source,
+                frameId: params.frameId ?? 0,
                 runAt: "document_idle",
             });
 
@@ -1205,6 +1211,7 @@ export class AgentController {
         const id = Number(tabId);
 
         revisions.delete(id);
+        clearFrames(id);
         Network.clearTab(id);
 
         if (AgentController.boundTabId === id) {
