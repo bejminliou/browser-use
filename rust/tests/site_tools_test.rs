@@ -338,3 +338,51 @@ fn distributed_catalog_and_private_overrides() {
     assert_eq!(inspect(), shared);
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
 }
+
+#[test]
+fn promote_offline_without_overwriting_or_crossing_host_boundaries() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path();
+    let run = |args: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_browser-use"))
+            .current_dir(dir)
+            .env("HOME", dir)
+            .env_remove("ORANGE_SECRET")
+            .env("ORANGE_SITE_TOOLS_DIR", dir.join("personal"))
+            .arg("site-tool")
+            .args(args)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    };
+    let tool = json!({"name":"help_heading","description":"Read a heading.",
+        "match":["https://help.example.com/*"],"steps":[{"action":"text","selector":"h1"}]});
+    fs::write(dir.join("draft.json"), tool.to_string()).unwrap();
+    assert!(run(&["save", "@draft.json"]));
+    let promote = ["promote", "help_heading", "help.example.com/heading.json"];
+    assert!(!run(&promote));
+    fs::create_dir(dir.join("site-tools")).unwrap();
+    fs::write(dir.join("site-tools/GUIDE.md"), "").unwrap();
+    fs::write(dir.join("Cargo.toml"), "").unwrap();
+    for bad in [
+        "other.example.com/heading.json",
+        "help.example.com/../escape.json",
+        "../escape.json",
+    ] {
+        assert!(!run(&["promote", "help_heading", bad]));
+    }
+    assert!(run(&promote));
+    let published = dir.join("site-tools/help.example.com/heading.json");
+    let catalog: Value = serde_json::from_slice(&fs::read(&published).unwrap()).unwrap();
+    assert_eq!(catalog["tools"][0]["name"], "help_heading");
+    assert!(run(&[
+        "validate",
+        "@site-tools/help.example.com/heading.json",
+        promote[2]
+    ]));
+    fs::write(&published, "keep").unwrap();
+    assert!(!run(&promote));
+    assert_eq!(fs::read_to_string(published).unwrap(), "keep");
+    assert!(!dir.join(".orange-mcp/secret").exists());
+}

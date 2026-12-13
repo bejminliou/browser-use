@@ -2008,19 +2008,20 @@ const TOOL_DEFINITIONS_JSON: &str = r##"[
   {
     "name": "browser_site_tool",
     "title": "Browser site routines",
-    "description": "List or run trusted local routines matching the bound/active tab or tabId. List also accepts url. Save a tool with name, match (HTTP(S) URL globs with literal origins), description, params, steps and optional output. Use durable selectors or locate with saveAs and {{variable}} references. Delete by name.",
+    "description": "Find, run and author URL-scoped workflows. Start with guide for a complete example, even outside a checkout. list matches a tab or url, catalog lists all, inspect shows source and JSON, check diagnoses files. validate checks a tool without running. test executes real steps once on the matched tab without saving. save persists a personal definition, overriding a bundled name. delete removes only a personal definition. run executes by name. Use durable selectors or locate with saveAs and {{variable}}.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
-        "action": {"type":"string", "enum":["list","run","save","delete"]},
-        "name": {"type":"string", "description":"Required for run and delete"},
+        "action": {"type":"string", "enum":["guide","list","catalog","inspect","check","validate","test","run","save","delete"]},
+        "name": {"type":"string", "description":"Required for inspect, run and delete"},
         "tabId": {"type":"integer","minimum":1,"maximum":9007199254740991},
         "url": {"type":"string","description":"List routines for this URL without opening it"},
-        "args": {"type":"object","description":"Typed parameter values for run"},
-        "file": {"type":"string","description":"Optional local .json filename for save"},
+        "args": {"type":"object","description":"Typed parameter values for run or test"},
+        "file": {"type":"string","description":"For save, a personal .json filename. For validate, optionally verify the proposed hostname/file.json catalog location."},
         "tool": {
           "type":"object",
+          "description":"Definition for validate, test or save. Match exact HTTP(S) origins with * wildcards in the path or query. Never embed secrets or stale @eN refs.",
           "required":["name","match","description","steps"],
           "properties":{
             "name":{"type":"string","pattern":"^[a-z][a-z0-9_]*$"},
