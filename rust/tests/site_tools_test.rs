@@ -50,6 +50,8 @@ async fn author_discover_run_and_remove_routines() {
     let save = |t: &Value| json!({"action":"save","tool":t,"file":"video.json"});
     for bad in [
         json!({"action":"click","target":"@e1"}),
+        json!({"action":"click","target":"ref=e2"}),
+        json!({"action":"click","target":"@E3"}),
         json!({"action":"tab_close"}),
         json!({"action":"click","target":"{{unknown}}"}),
         json!({"action":"evaluate","code":"{{prompt}}"}),

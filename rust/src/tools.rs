@@ -1,17 +1,13 @@
 //! The MCP tool schemas and handlers.
 //!
-//! Ported 1:1 from the legacy TypeScript `src/tools.ts`: every tool validates
-//! the agent arguments, maps them to exactly one extension command with the
-//! same defaults/omitted fields, and renders the extension's JSON through
+//! Handlers validate arguments, issue extension commands, and render results through
 //! `crate::format` (formatting is never duplicated here). The ADR-001..004
 //! behaviors live in those defaults: the interactive flip when `selector` is
 //! set, the 12k/80k snapshot budgets, `maxChars`, landmarks-collapsed notes,
 //! batched `check`/`uncheck`, screenshot `[image, text]` blocks and the
 //! `timeoutMs` command key for `browser_wait`.
 //!
-//! `tool_definitions()` returns the `tools/list` payload. The schema JSON is
-//! embedded verbatim from the legacy interop surface so names, titles,
-//! descriptions and JSON Schemas stay byte-identical.
+//! `tool_definitions()` returns the static `tools/list` payload.
 
 mod upload;
 
@@ -663,6 +659,13 @@ async fn browser_tabs(
     const ACTIONS: [&str; 5] = ["list", "new", "switch", "close", "bind"];
     let tool = "browser_tabs";
     let action = require_choice(tool, args, "action", &ACTIONS)?;
+
+    if action == "close"
+        && args.contains_key("tabId")
+        && !matches!(args["tabId"].as_u64(), Some(1..=9_007_199_254_740_991))
+    {
+        return Err(input_error(tool, "tabId must be a positive safe integer"));
+    }
 
     if let Some(ids) = args.get("tabIds") {
         if action != "close" || args.contains_key("tabId") {

@@ -957,6 +957,11 @@ async fn tools_map_to_extension_commands_and_render_text() {
     assert_eq!(unbound, "Unbound the agent tab (using the active tab).");
     assert_eq!(last_command(&recorded, "tab_bind")["tabId"], Value::Null);
 
+    for bad in [json!("oops"), json!(null), json!(9.7)] {
+        assert!(client
+            .tool_error("browser_tabs", json!({"action":"close","tabId":bad}))
+            .contains("tabId"));
+    }
     let closed = client.tool_text("browser_tabs", json!({ "action": "close", "tabId": 9 }));
     assert_eq!(closed, "Closed tab 9.");
 

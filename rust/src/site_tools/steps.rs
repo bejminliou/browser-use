@@ -43,7 +43,11 @@ fn string<'a>(step: &'a Fields, key: &str) -> Result<&'a str> {
 }
 
 fn stale(target: &str) -> bool {
-    let target = target.trim().trim_start_matches('@');
+    let normalized = target.trim().to_ascii_lowercase();
+    let target = normalized
+        .strip_prefix("ref=")
+        .unwrap_or(&normalized)
+        .trim_start_matches('@');
     target
         .strip_prefix('e')
         .is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
