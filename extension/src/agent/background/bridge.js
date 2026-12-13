@@ -108,6 +108,7 @@ export class BrowserUseBridge {
             BrowserUseBridge.lastError = `storage listener unavailable: ${error.message}`;
         }
 
+        await BrowserUseBridge.importPairing();
         await BrowserUseBridge.loadConfig();
 
         BrowserUseBridge.debug("start", {
@@ -158,6 +159,25 @@ export class BrowserUseBridge {
         if (BrowserUseBridge.config.enabled) BrowserUseBridge.connect();
 
         return BrowserUseBridge.status();
+    }
+
+    // The macOS installer briefly provides an extension-specific managed
+    // manifest. Persist only loopback pairings, never an arbitrary endpoint.
+    static async importPairing() {
+        let pairing;
+        try {
+            pairing = (await browser.storage.managed.get("pairing")).pairing;
+        } catch {
+            return; // Normal startup without a managed manifest.
+        }
+        if (!pairing || typeof pairing.secret !== "string" || !pairing.secret ||
+            !Number.isInteger(pairing.port) || pairing.port < 1 || pairing.port > 65535 ||
+            !Number.isSafeInteger(pairing.expires) || pairing.expires <= Date.now()) return;
+        BrowserUseBridge.config = normalizeConfig({
+            url: `ws://127.0.0.1:${pairing.port}`,
+            secret: pairing.secret,
+        });
+        await browser.storage.local.set({ [STORAGE_KEY]: BrowserUseBridge.config });
     }
 
     static async loadConfig() {

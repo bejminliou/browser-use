@@ -43,14 +43,15 @@ async fn firefox_roundtrip() {
         .status()
         .unwrap()
         .success());
-    let bg = src.join("utils/background.js");
-    let settings =
-        json!({"browser_use_bridge":{"url":format!("ws://127.0.0.1:{port}"),"secret":secret}});
-    let js = fs::read_to_string(&bg).unwrap().replace(
-        "BrowserUseBridge.start()",
-        &format!("browser.storage.local.set({settings}).then(()=>BrowserUseBridge.start())"),
-    );
-    fs::write(bg, js).unwrap();
+    let managed = dir
+        .path()
+        .join("Library/Application Support/Mozilla/ManagedStorage");
+    fs::create_dir_all(&managed).unwrap();
+    let settings = json!({
+        "name":"browser-use@local","description":"Browser Use pairing","type":"storage",
+        "data":{"pairing":{"port":port,"secret":secret,"expires":4102444800000u64}}
+    });
+    fs::write(managed.join("browser-use@local.json"), settings.to_string()).unwrap();
     let mut browser = Profile(
         Command::new("web-ext")
             .args([

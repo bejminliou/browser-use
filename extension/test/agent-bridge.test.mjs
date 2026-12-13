@@ -67,3 +67,22 @@ test("a normal disconnect keeps the ordinary reconnect backoff", () => {
 
     BrowserUseBridge.clearReconnect();
 });
+
+test("installer pairing is time limited, loopback only and persisted before connection", async t => {
+    const writes = [];
+    const pairing = { port: 21001, secret: "fixture", expires: Date.now() - 1, url: "wss://example.org" };
+    browser.storage = {
+        managed: { get: async () => ({ pairing }) },
+        local: { set: async value => writes.push(value) },
+    };
+    t.after(() => { delete browser.storage; });
+    await BrowserUseBridge.importPairing();
+    pairing.expires += 60000;
+    pairing.port = 65536;
+    await BrowserUseBridge.importPairing();
+    pairing.port = 21001;
+    await BrowserUseBridge.importPairing();
+    assert.deepEqual(writes, [{ browser_use_bridge: {
+        enabled: true, url: "ws://127.0.0.1:21001", secret: "fixture",
+    } }]);
+});
