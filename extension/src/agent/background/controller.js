@@ -45,7 +45,7 @@ function pickParams(cmd) {
 }
 
 function isConnectionError(message) {
-    return /receiving end does not exist|could not establish connection|message port closed|page navigated before the agent request finished/i.test(String(message));
+    return /receiving end does not exist|could not establish connection|message port closed|message manager disconnected|page navigated before the agent request finished/i.test(String(message));
 }
 
 // Firefox/Zen may briefly expose an empty about:blank document while a

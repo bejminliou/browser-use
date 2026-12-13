@@ -1050,8 +1050,9 @@ async fn tools_map_to_extension_commands_and_render_text() {
     // browser_eval_and_network: evaluate / requests.
     let evaluated = client.tool_text(
         "browser_eval_and_network",
-        json!({ "action": "evaluate", "expression": "1 + 41", "tabId": 9 }),
+        json!({ "action": "evaluate", "expression": "1 + 41", "frameId": 4, "tabId": 9 }),
     );
+    assert_eq!(last_command(&recorded, "evaluate")["frameId"], json!(4));
     assert!(evaluated.contains("\"answer\": 42"), "eval: {evaluated}");
 
     let string_eval = client.tool_text(

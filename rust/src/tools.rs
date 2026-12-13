@@ -1014,6 +1014,15 @@ async fn browser_eval_and_network(
 
             let mut cmd = Map::new();
             cmd.insert("action".to_string(), json!("evaluate"));
+            if let Some(frame) = args.get("frameId") {
+                if !matches!(frame.as_u64(), Some(0..=9_007_199_254_740_991)) {
+                    return Err(input_error(
+                        tool,
+                        "frameId must be a nonnegative safe integer",
+                    ));
+                }
+                cmd.insert("frameId".into(), frame.clone());
+            }
             insert_opt(&mut cmd, "expression", expression.map(|value| json!(value)));
             insert_opt(&mut cmd, "code", code.map(|value| json!(value)));
             let result =
@@ -1826,7 +1835,7 @@ const TOOL_DEFINITIONS_JSON: &str = r##"[
   {
     "name": "browser_read",
     "title": "Browser read",
-    "description": "Read a page as clean Markdown. Omit url to convert the active tab; same-origin frames and open shadow roots are expanded and hidden elements are skipped. Use llms=index/full for llms.txt, outline=true for headings, and filter (plain text, or an unwrapped regex such as \"Fluff & Tuff|KONG\") to narrow sections.",
+    "description": "Read a page as clean Markdown. Omit url to convert the active tab; visible frames (including accessible cross-origin frames) and open shadow roots are expanded and hidden elements are skipped. Use llms=index/full for llms.txt, outline=true for headings, and filter (plain text, or an unwrapped regex such as \"Fluff & Tuff|KONG\") to narrow sections.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -1920,6 +1929,10 @@ const TOOL_DEFINITIONS_JSON: &str = r##"[
             "unroute",
             "diff_snapshot"
           ]
+        },
+        "frameId": {
+          "type":"integer", "minimum":0, "maximum":9007199254740991,
+          "description":"For evaluate, use the frameId from the iframe snapshot line. Defaults to the top document."
         },
         "expression": {
           "description": "Expression for evaluate",

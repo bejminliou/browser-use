@@ -46,7 +46,7 @@ async function requestAgentPage(message) {
     // Ask the background to reinject only into this content script's frame.
     if (!pageHarnessVersion && !await waitForHarnessReady(150)) {
         await browser.runtime.sendMessage({ type: 'install-harness' });
-        if (!await waitForHarnessReady()) throw new Error('Browser Use harness unavailable on this page');
+        if (!await waitForHarnessReady()) throw new Error('Browser Use harness is not available on this page');
     }
 
     return await new Promise((resolve, reject) => {
