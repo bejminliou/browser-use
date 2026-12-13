@@ -398,6 +398,10 @@ fn fixture_reply(cmd: &Value) -> FakeReply {
             "ok": true, "id": 9, "boundTabId": cmd.get("tabId").cloned().unwrap_or(Value::Null),
             "tabId": 9, "active": true, "title": "MCP Fixture", "url": "https://mcp.example",
         })),
+        "tab_close" if cmd["tabIds"].is_array() => FakeReply::Ok(json!({
+            "closed": if cmd["tabIds"].as_array().unwrap().len()>1 { vec![12,19] } else { vec![] },
+            "failed":[{"id":15,"error":"tab does not exist"}]
+        })),
         "tab_close" => FakeReply::Ok(json!({ "ok": true, "closed": 9 })),
         "url" => FakeReply::Ok(json!({ "ok": true, "url": "https://mcp.example", "tabId": 9 })),
         "read" => {
@@ -944,6 +948,25 @@ async fn tools_map_to_extension_commands_and_render_text() {
     let closed_active = client.tool_text("browser_tabs", json!({ "action": "close" }));
     assert_eq!(closed_active, "Closed tab 9.");
     assert_eq!(last_command(&recorded, "tab_close")["tabId"], json!(9));
+
+    assert_eq!(
+        client.tool_text(
+            "browser_tabs",
+            json!({"action":"close","tabIds":[12,15,19]})
+        ),
+        "Closed 2 tabs (12, 19); failed: 15 (tab does not exist)."
+    );
+    assert!(client
+        .tool_error("browser_tabs", json!({"action":"close","tabIds":[15]}))
+        .contains("15 (tab does not exist)"));
+    for args in [
+        json!({"action":"close","tabIds":[]}),
+        json!({"action":"close","tabIds":[0]}),
+        json!({"action":"switch","tabIds":[1]}),
+        json!({"action":"close","tabId":1,"tabIds":[2]}),
+    ] {
+        assert!(client.tool_error("browser_tabs", args).contains("tabIds"));
+    }
 
     // browser_read: markdown, llms URL discovery, outline.
     let read = client.tool_text(

@@ -489,6 +489,7 @@ export class AgentController {
     // tab_list / tab_new never need a target tab.  read only needs one when it
     // has no explicit URL.
     static requiresTab(action, params) {
+        if (action === "tab_close" && params.tabIds !== undefined) return false;
         if (action === "tab_list" || action === "tab_new") return false;
         if (action === "read" && params.url) return false;
         return true;
@@ -515,6 +516,10 @@ export class AgentController {
         const params = { ...extra, ...pickParams(cmd) };
         delete params.params;
 
+        if (params.tabIds !== undefined &&
+            (action !== "tab_close" || cmd.tabId != null || params.id != null || (tabId != null && tabId !== 0))) {
+            throw new Error("tabIds requires tab_close without a single tabId");
+        }
         const requestedTabId = cmd.tabId ?? tabId ?? (action === "tab_close" ? params.id : null);
         const id = AgentController.requiresTab(action, params)
             ? await AgentController.resolveTargetTabId(requestedTabId)
@@ -881,6 +886,21 @@ export class AgentController {
     }
 
     static async tabClose(tabId, params = {}) {
+        if (params.tabIds !== undefined) {
+            const ids = params.tabIds;
+            if (!Array.isArray(ids) || !ids.length || ids.some(id => !Number.isSafeInteger(id) || id <= 0)) {
+                throw new Error("tabIds must be a non-empty array of positive integers");
+            }
+            const open = new Set((await browser.tabs.query({})).map(tab => tab.id));
+            const closed = [], failed = [];
+            for (const id of new Set(ids)) {
+                if (open.has(id)) closed.push(id);
+                else failed.push({ id, error: "tab does not exist" });
+            }
+            if (closed.length) await browser.tabs.remove(closed);
+            for (const id of closed) AgentController.clear(id);
+            return { ok: closed.length > 0, closed, failed };
+        }
         const id = Number(params.id ?? tabId);
 
         await browser.tabs.remove(id);

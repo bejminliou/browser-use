@@ -339,3 +339,18 @@ test("click detects a delayed SPA history.pushState route change and clears snap
     assert.equal(result.navigatedUrl, nextUrl);
     assert.equal(AgentController.revision(14), null, "outgoing document revision must be invalidated");
 });
+
+test("batch close deduplicates, skips stale tabs and clears the binding", async () => {
+    const removed = [];
+    browser.tabs.query = async () => [{ id: 2 }, { id: 3 }, { id: 4 }];
+    browser.tabs.remove = async ids => removed.push(ids);
+    AgentController.setBoundTab(3);
+    const close = tabIds => AgentController.execute(0, { action: "tab_close", tabIds });
+    assert.deepEqual(await close([2, 3, 9, 2]), {
+        ok: true, closed: [2, 3], failed: [{ id: 9, error: "tab does not exist" }],
+    });
+    assert.equal(AgentController.boundTabId, null);
+    assert.equal((await close([9])).ok, false);
+    for (const ids of [[], [0], ["2"], null]) await assert.rejects(close(ids), /tabIds/);
+    assert.deepEqual(removed, [[2, 3]]);
+});

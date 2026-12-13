@@ -651,6 +651,64 @@ async fn browser_tabs(
     let tool = "browser_tabs";
     let action = require_choice(tool, args, "action", &ACTIONS)?;
 
+    if let Some(ids) = args.get("tabIds") {
+        if action != "close" || args.contains_key("tabId") {
+            return Err(input_error(tool, "tabIds requires close without tabId"));
+        }
+        let ids = ids
+            .as_array()
+            .filter(|ids| {
+                !ids.is_empty()
+                    && ids
+                        .iter()
+                        .all(|id| matches!(id.as_u64(), Some(1..=9_007_199_254_740_991)))
+            })
+            .ok_or_else(|| input_error(tool, "tabIds must contain positive safe integers"))?;
+        // Older extensions ignore tabIds and would close the bound/active tab.
+        // A nonexistent envelope id makes those versions fail safely.
+        let result = command(
+            peer,
+            json!({"action":"tab_close","tabIds":ids}),
+            Some(0),
+            DEFAULT_TIMEOUT_MS,
+        )
+        .await?;
+        let closed = result["closed"]
+            .as_array()
+            .ok_or_else(|| ToolError("Update the Browser Use extension for batch close".into()))?;
+        let failures = result["failed"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|item| {
+                format!(
+                    "{} ({})",
+                    item["id"],
+                    item["error"].as_str().unwrap_or("unknown error")
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        if closed.is_empty() {
+            return Err(ToolError(format!("No tabs closed. Failed: {failures}")));
+        }
+        let ids = closed
+            .iter()
+            .map(Value::to_string)
+            .collect::<Vec<_>>()
+            .join(", ");
+        let suffix = if failures.is_empty() {
+            String::new()
+        } else {
+            format!("; failed: {failures}")
+        };
+        return Ok(ToolResult::text(format!(
+            "Closed {} tab{} ({ids}){suffix}.",
+            closed.len(),
+            if closed.len() == 1 { "" } else { "s" }
+        )));
+    }
+
     if action == "list" {
         let result = command(
             peer,
@@ -1731,6 +1789,11 @@ const TOOL_DEFINITIONS_JSON: &str = r##"[
         "active": {
           "description": "Open action=new in the foreground (default false: background tab)",
           "type": "boolean"
+        },
+        "tabIds": {
+          "description": "Batch tab ids for close only. Omit tabId.",
+          "type": "array", "minItems": 1,
+          "items": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
         },
         "tabId": {
           "description": "Target tab id (defaults to bound/active tab)",
