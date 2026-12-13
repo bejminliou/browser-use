@@ -1,4 +1,4 @@
-//! The 12 MCP tool schemas and handlers.
+//! The MCP tool schemas and handlers.
 //!
 //! Ported 1:1 from the legacy TypeScript `src/tools.ts`: every tool validates
 //! the agent arguments, maps them to exactly one extension command with the
@@ -67,7 +67,7 @@ pub fn tool_definitions() -> Value {
 }
 
 /// Tool names in `tools/list` order (1:1 with the legacy registrations).
-pub const TOOL_NAMES: [&str; 12] = [
+pub const TOOL_NAMES: [&str; 13] = [
     "browser_snapshot",
     "browser_click",
     "browser_fill",
@@ -80,9 +80,10 @@ pub const TOOL_NAMES: [&str; 12] = [
     "browser_read",
     "browser_screenshot",
     "browser_eval_and_network",
+    "browser_site_tool",
 ];
 
-/// True when `name` is one of the 12 registered tools.
+/// True when `name` is one of the registered tools.
 pub fn is_known_tool(name: &str) -> bool {
     TOOL_NAMES.contains(&name)
 }
@@ -112,6 +113,10 @@ pub async fn call_tool(
         "browser_read" => browser_read(peer, &args).await,
         "browser_screenshot" => browser_screenshot(peer, &args).await,
         "browser_eval_and_network" => browser_eval_and_network(peer, &args).await,
+        "browser_site_tool" => crate::site_tools::call(peer, args)
+            .await
+            .map(ToolResult::text)
+            .map_err(ToolError),
         other => Err(ToolError(format!("Tool {other} not found"))),
     }
 }
@@ -162,7 +167,10 @@ async fn browser_snapshot(
     } else {
         clip_snapshot(&formatted, limit)
     };
-    Ok(ToolResult::text(text))
+    let url = result["url"].as_str().unwrap_or_default();
+    Ok(ToolResult::text(
+        crate::site_tools::discover(text, url).await,
+    ))
 }
 
 async fn browser_click(
@@ -638,9 +646,10 @@ async fn browser_navigate(
         "forward" => "Went forward",
         _ => "Reloaded",
     };
-    Ok(ToolResult::text(format!(
-        "{verb}{where_} (status={status}{tab_suffix})."
-    )))
+    let text = format!("{verb}{where_} (status={status}{tab_suffix}).");
+    Ok(ToolResult::text(
+        crate::site_tools::discover(text, &final_url).await,
+    ))
 }
 
 async fn browser_tabs(
@@ -1975,5 +1984,37 @@ const TOOL_DEFINITIONS_JSON: &str = r##"[
     "execution": {
       "taskSupport": "forbidden"
     }
+  },
+  {
+    "name": "browser_site_tool",
+    "title": "Browser site routines",
+    "description": "List or run trusted local routines matching the bound/active tab or tabId. List also accepts url. Save a tool with name, match (HTTP(S) URL globs with literal origins), description, params, steps and optional output. Use durable selectors or locate with saveAs and {{variable}} references. Delete by name.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "action": {"type":"string", "enum":["list","run","save","delete"]},
+        "name": {"type":"string", "description":"Required for run and delete"},
+        "tabId": {"type":"integer","minimum":1,"maximum":9007199254740991},
+        "url": {"type":"string","description":"List routines for this URL without opening it"},
+        "args": {"type":"object","description":"Typed parameter values for run"},
+        "file": {"type":"string","description":"Optional local .json filename for save"},
+        "tool": {
+          "type":"object",
+          "required":["name","match","description","steps"],
+          "properties":{
+            "name":{"type":"string","pattern":"^[a-z][a-z0-9_]*$"},
+            "match":{"type":"array","minItems":1,"items":{"type":"string"}},
+            "description":{"type":"string"},
+            "params":{"type":"object","description":"Map names to {type: string|integer|number|boolean, required?, default?, description?}"},
+            "steps":{"type":"array","minItems":1,"items":{"type":"object"},"description":"Each step needs action (locate, click, fill, type, press, check, uncheck, hover, focus, select, scroll, wait, text, read, snapshot, evaluate) and its usual fields. Supports saveAs, optional and timeoutMs."},
+            "output":{"type":"object","description":"Final step, e.g. {action: read, selector: main}"}
+          }
+        }
+      },
+      "required":["action"],
+      "additionalProperties":false
+    },
+    "execution":{"taskSupport":"forbidden"}
   }
 ]"##;

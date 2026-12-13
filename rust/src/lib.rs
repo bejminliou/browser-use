@@ -2,7 +2,7 @@
 //! Browser Use (Firefox/Zen) extension.
 //!
 //! Module dependency DAG (never import "up" the list):
-//! secret -> hub -> peer -> format -> tools -> mcp -> cli -> ffi(-> secret/hub)
+//! secret -> hub -> peer -> format -> site_tools -> tools -> mcp -> cli -> ffi(-> secret/hub)
 //! Keep imports inside this DAG.
 
 pub mod cli;
@@ -12,6 +12,7 @@ pub mod hub;
 pub mod mcp;
 pub mod peer;
 pub mod secret;
+mod site_tools;
 pub mod tools;
 
 /// Crate version reported by the MCP server and `browser-use --version`.

@@ -1,0 +1,162 @@
+//! Isolated process, one local directory and an authenticated fake extension.
+mod common;
+use browser_use::{peer::PeerClient, tools::call_tool};
+use common::{test_secret, FakeReply, TestServer};
+use serde_json::{json, Value};
+use std::fs;
+
+async fn call(peer: &PeerClient, args: Value) -> Result<String, String> {
+    call_tool(peer, "browser_site_tool", args)
+        .await
+        .map(|v| v.content[0]["text"].as_str().unwrap().to_owned())
+        .map_err(|e| e.0)
+}
+
+#[tokio::test]
+async fn author_discover_run_and_remove_routines() {
+    let dir = tempfile::tempdir().unwrap();
+    std::env::set_var("ORANGE_SITE_TOOLS_DIR", dir.path());
+    let mut server = TestServer::start().await;
+    let peer = PeerClient::new(server.port, test_secret());
+    let url = "https://example.test/watch?v=1";
+    server.extension.set_handler(move |msg| {
+        let cmd = &msg["cmd"];
+        let reply = match cmd["action"].as_str().unwrap() {
+            "url" => json!({"tabId":7,"url":url}),
+            "navigate" => json!({"url":url,"status":"complete"}),
+            "snapshot" => json!({"url":url,"tree":"x".repeat(18000)}),
+            "locate" => json!({"ref":"e43"}),
+            "text" => json!({"text":"The answer"}),
+            "click" if cmd["selector"] == "#missing" => {
+                return FakeReply::Err("Missing button".into())
+            }
+            _ => json!({"ok":true}),
+        };
+        FakeReply::Ok(reply)
+    });
+    let mut tool = json!({
+        "name":"ask_ai","description":"Ask about the current video.",
+        "match":["https://example.test/watch*"],
+        "params":{"prompt":{"type":"string","required":true},"delay":{"type":"integer","default":37}},
+        "steps":[
+            {"action":"click","target":"#missing","optional":true},
+            {"action":"locate","by":"role","role":"button","query":"Ask","saveAs":"askBtn"},
+            {"action":"click","target":"{{askBtn}}"},
+            {"action":"type","target":"textarea","value":"{{prompt}}","delayMs":"{{delay}}","pressEnter":true},
+            {"action":"wait","selector":"#ready","timeoutMs":5000}
+        ],
+        "output":{"action":"read","selector":"#answer"}
+    });
+    let save = |t: &Value| json!({"action":"save","tool":t,"file":"video.json"});
+    for bad in [
+        json!({"action":"click","target":"@e1"}),
+        json!({"action":"tab_close"}),
+        json!({"action":"click","target":"{{unknown}}"}),
+        json!({"action":"evaluate","code":"{{prompt}}"}),
+    ] {
+        let mut invalid = tool.clone();
+        invalid["steps"] = json!([bad]);
+        assert!(call(&peer, save(&invalid)).await.is_err());
+    }
+    assert!(call(
+        &peer,
+        json!({"action":"save","tool":tool,"file":"../escape.json"})
+    )
+    .await
+    .is_err());
+    let mut invalid = tool.clone();
+    invalid["match"] = json!(["https://example.test*"]);
+    assert!(call(&peer, save(&invalid)).await.is_err());
+    call(&peer, save(&tool)).await.unwrap();
+    let mut second = tool.clone();
+    second["name"] = json!("second");
+    call(&peer, save(&second)).await.unwrap();
+    for other in [
+        "http://example.test/watch",
+        "https://example.test.evil/watch",
+        "https://example.test@evil.test/watch",
+        "https://example.test:8080/watch",
+        "https://example.test/other",
+    ] {
+        assert_eq!(
+            call(&peer, json!({"action":"list","url":other}))
+                .await
+                .unwrap(),
+            "No matching site tools."
+        );
+    }
+    for (name, args) in [
+        (
+            "browser_navigate",
+            json!({"action":"goto","url":"https://example.test/"}),
+        ),
+        ("browser_snapshot", json!({})),
+    ] {
+        let result = call_tool(&peer, name, args).await.unwrap();
+        assert!(result.content[0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("ask_ai(delay?: integer, prompt: string)"));
+        server.extension.next_command().await;
+    }
+    for args in [
+        json!({}),
+        json!({"prompt":42}),
+        json!({"prompt":"Hi","delay":"42"}),
+    ] {
+        assert!(
+            call(&peer, json!({"action":"run","name":"ask_ai","args":args}))
+                .await
+                .is_err()
+        );
+    }
+    let prompt = "exactly \"{{askBtn}}\"\n";
+    let run = json!({"action":"run","name":"ask_ai","args":{"prompt":prompt}});
+    assert_eq!(call(&peer, run.clone()).await.unwrap(), "The answer");
+    for expected in [
+        json!({"action":"click","selector":"#missing"}),
+        json!({"action":"locate","role":"button","by":"role","name":"Ask","exact":false}),
+        json!({"action":"click","selector":"@e43"}),
+        json!({"action":"type","selector":"textarea","value":prompt,"delayMs":37}),
+        json!({"action":"press","selector":"textarea","key":"Enter"}),
+        json!({"action":"wait","selector":"#ready","timeoutMs":5000}),
+        json!({"action":"text","selector":"#answer"}),
+    ] {
+        assert_eq!(
+            server.extension.next_command().await["cmd"]["action"],
+            "url"
+        );
+        let command = server.extension.next_command().await;
+        assert_eq!(command["tabId"], 7);
+        assert_eq!(command["cmd"], expected);
+    }
+    tool["steps"][0]["optional"] = json!(false);
+    call(&peer, json!({"action":"save","tool":tool}))
+        .await
+        .unwrap();
+    let error = call(&peer, run.clone()).await.unwrap_err();
+    assert!(
+        error.contains("Step 1 (click #missing)") && error.contains(url),
+        "{error}"
+    );
+    server
+        .extension
+        .set_fixed_result(json!({"url":"https://evil.test/","tabId":7}));
+    assert!(call(&peer, run)
+        .await
+        .unwrap_err()
+        .contains("does not match"));
+    call(&peer, json!({"action":"delete","name":"ask_ai"}))
+        .await
+        .unwrap();
+    let remaining = call(&peer, json!({"action":"list","url":url}))
+        .await
+        .unwrap();
+    assert!(remaining.contains("second") && !remaining.contains("ask_ai"));
+    call(&peer, json!({"action":"delete","name":"second"}))
+        .await
+        .unwrap();
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    peer.close().await;
+    server.stop().await;
+}
