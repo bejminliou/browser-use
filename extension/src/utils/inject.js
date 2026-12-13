@@ -42,21 +42,11 @@ async function requestAgentPage(message) {
 
     if (!action) throw new Error('agent-page request is missing an action');
 
-    // Answer readiness probes without waiting on a page that has no harness.
-    if (action === 'ping' && !pageHarnessVersion) {
-        return { ok: true, ready: false, version: null, url: location.href };
-    }
-
-    // Sites in SPOOF_BLOCKLIST (and restricted documents) never get the
-    // harness. Fail fast instead of waiting for the full request timeout.
-    if (!pageHarnessVersion) {
-        const ready = await waitForHarnessReady(1500);
-        if (!ready) {
-            throw new Error(
-                `Agent harness is not available on ${location.host || location.href}. ` +
-                'The page may be restricted, or hooks/spoof.js may be blocklisted for this host.'
-            );
-        }
+    // Declarative MAIN injection normally runs before the first request.
+    // Ask the background to reinject only into this content script's frame.
+    if (!pageHarnessVersion && !await waitForHarnessReady(150)) {
+        await browser.runtime.sendMessage({ type: 'install-harness' });
+        if (!await waitForHarnessReady()) throw new Error('Browser Use harness unavailable on this page');
     }
 
     return await new Promise((resolve, reject) => {
@@ -121,7 +111,18 @@ browser.runtime.onMessage.addListener((message) => {
     // Agent RPC: return a Promise so the sender's sendMessage resolves with
     // the page result directly.
     if (message && message.target === 'agent-page') {
-        return requestAgentPage(message);
+        return requestAgentPage(message).then(result => {
+            if (message.action !== 'frame_children') return result;
+            const frames = [];
+            for (const { path, ...frame } of result.frames) {
+                try {
+                    const child = path.reduce((parent, index) => parent.frames[index], window);
+                    const frameId = browser.runtime.getFrameId(child);
+                    if (frameId > 0) frames.push({ ...frame, frameId });
+                } catch { /* detached during discovery */ }
+            }
+            return { frames };
+        });
     }
 
 });

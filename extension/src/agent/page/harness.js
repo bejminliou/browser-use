@@ -14,7 +14,7 @@
 (() => {
     "use strict";
 
-    const HARNESS_VERSION = "3.5.1";
+    const HARNESS_VERSION = "4.0.0";
 
     // Re-injecting the current build into an already-upgraded tab must still
     // announce readiness: utils/inject.js watches for `orange-agent-ready`,
@@ -1805,6 +1805,35 @@
         }
 
         return out;
+    }
+
+    // Pass only a window index path across worlds. The isolated script
+    // resolves the WindowProxy through Firefox, even for identical URLs.
+    function frameChildren() {
+        const frames = [];
+        forEachElement(document, el => {
+            if (!["iframe", "frame"].includes(el.localName) || !isFrameVisible(el)) return;
+            try { if (el.contentDocument) return; } catch { /* cross-origin */ }
+            const path = [];
+            let node = el;
+            while (node) {
+                const owner = node.ownerDocument.defaultView;
+                if (!isFrameVisible(node) || !node.contentWindow) return;
+                let index = 0;
+                while (index < owner.length && owner[index] !== node.contentWindow) index++;
+                if (index === owner.length) return;
+                path.unshift(index);
+                if (owner === window) break;
+                node = owner.frameElement;
+                if (!node) return;
+            }
+            const rect = topLevelRect(el);
+            const ref = ensureRef(el, { role: "Iframe", name: el.title || el.name || "" });
+            frames.push({ ref, path, src: el.src, name: el.name, title: el.title,
+                rect: { x: rect.left + el.clientLeft, y: rect.top + el.clientTop,
+                    width: el.clientWidth, height: el.clientHeight } });
+        });
+        return { frames };
     }
 
     function frameBodyHasContent(doc) {
@@ -3793,6 +3822,25 @@
                 await settleFrames();
                 return serializeReadDom();
 
+            case "frame_children":
+                return frameChildren();
+            case "frame_scroll":
+                scrollIntoViewForHitTest(requireElement(params.selector));
+                return { ok: true };
+            case "frame_point": {
+                const el = requireElement(params.selector);
+                const rect = scrollIntoViewForHitTest(el);
+                return topLevelPoint(el, rect.left + rect.width / 2, rect.top + rect.height / 2);
+            }
+            case "frame_hit": {
+                const frame = requireElement(params.selector);
+                const rect = frame.getBoundingClientRect();
+                const x = rect.left + frame.clientLeft + params.x;
+                const y = rect.top + frame.clientTop + params.y;
+                const blocker = blockerAt(frame, x, y);
+                if (blocker) throw new Error(`Iframe is covered by <${describeElement(blocker)}>`);
+                return topLevelPoint(frame, x, y);
+            }
             case "frame_status":
                 return frameStatus();
 

@@ -20,14 +20,16 @@ agent/
     └── harness.js      classic MAIN-world script extending window.__agent
 ```
 
-`harness.js` is injected by `utils/inject.js` immediately after
+`harness.js` is registered in the manifest immediately after
 `scripts/hooks/spoof.js` as a **classic** script (`module: false`). Never
 convert it to a module: an early `<script type="module">` seals the module map
 and breaks `<script type="importmap">` on sites such as GitHub.
 
 ## Messaging
 
-```
+The controller addresses each content script by frame ID. The isolated
+content script forwards page actions to the MAIN harness and maps window
+paths to browser frame IDs. `frames.js` maintains tab-wide refs.
 
 Refs are durable per document: the same DOM node keeps the same `@eN` across
 snapshots. A detached ref is recovered by a unique `(role, name)` match, or
@@ -65,6 +67,7 @@ When a command resolves a tab it becomes the sticky bound tab, so the
 user's later tab switches do not redirect the agent. The first command
 without a `tabId` adopts the active tab; `tab_new` / `tab_switch` /
 `tab_bind` also set it. Use `tab_bind` with a numeric id to pin and with
+`null` to unpin.
 
 ## Notes
 
