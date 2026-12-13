@@ -47,6 +47,69 @@ async fn author_discover_run_and_remove_routines() {
         ],
         "output":{"action":"read","selector":"#answer"}
     });
+    let inline = json!({
+        "name":"preview","description":"Check a selector.",
+        "match":["https://example.test/watch*"],
+        "steps":[{"action":"text","target":"#answer"}]
+    });
+    assert!(call(
+        &peer,
+        json!({"action":"validate","tool":inline,"file":"example.test/page.json"})
+    )
+    .await
+    .is_ok());
+    assert!(call(
+        &peer,
+        json!({"action":"validate","tool":inline,"file":"other.test/page.json"})
+    )
+    .await
+    .is_err());
+    let preview = call(&peer, json!({"action":"test","tool":inline,"tabId":7}))
+        .await
+        .unwrap();
+    assert_eq!(preview, "The answer");
+    assert_eq!(
+        server.extension.next_command().await["cmd"]["action"],
+        "url"
+    );
+    assert_eq!(
+        server.extension.next_command().await["cmd"]["selector"],
+        "#answer"
+    );
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    // A file undergoing hand edits must not prevent running valid siblings.
+    fs::write(dir.path().join("broken.json"), "{").unwrap();
+    assert!(call(&peer, json!({"action":"catalog"}))
+        .await
+        .unwrap()
+        .contains("broken.json"));
+    assert!(call(&peer, json!({"action":"check"}))
+        .await
+        .unwrap_err()
+        .contains("broken.json"));
+    assert!(call(
+        &peer,
+        json!({"action":"save","tool":inline,"file":"broken.json"})
+    )
+    .await
+    .is_err());
+    assert_eq!(
+        fs::read_to_string(dir.path().join("broken.json")).unwrap(),
+        "{"
+    );
+    let duplicate = json!({"tools":[inline]}).to_string();
+    for file in ["a.json", "b.json"] {
+        fs::write(dir.path().join(file), &duplicate).unwrap();
+    }
+    assert!(call(&peer, json!({"action":"inspect","name":"preview"}))
+        .await
+        .unwrap_err()
+        .contains("Ambiguous"));
+    assert!(call(&peer, json!({"action":"run","name":"preview"}))
+        .await
+        .unwrap_err()
+        .contains("Ambiguous"));
+
     let save = |t: &Value| json!({"action":"save","tool":t,"file":"video.json"});
     for bad in [
         json!({"action":"click","target":"@e1"}),
@@ -132,6 +195,14 @@ async fn author_discover_run_and_remove_routines() {
         assert_eq!(command["tabId"], 7);
         assert_eq!(command["cmd"], expected);
     }
+    for file in ["a.json", "b.json", "broken.json"] {
+        fs::remove_file(dir.path().join(file)).unwrap();
+    }
+    assert!(call(&peer, json!({"action":"check"}))
+        .await
+        .unwrap()
+        .contains("2 local"));
+
     tool["steps"][0]["optional"] = json!(false);
     call(&peer, json!({"action":"save","tool":tool}))
         .await
@@ -197,4 +268,73 @@ async fn cli_round_trip() {
         assert_eq!(server.extension.next_command().await["tabId"], 88);
     }
     server.stop().await;
+}
+
+// Exercise package behavior without a checkout, hub, profile or home library.
+#[test]
+fn distributed_catalog_and_private_overrides() {
+    let dir = tempfile::tempdir().unwrap();
+    let invoke = |args: Value| {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let mut child = Command::new(env!("CARGO_BIN_EXE_browser-use"))
+            .current_dir(dir.path())
+            .arg("mcp")
+            .env("ORANGE_SITE_TOOLS_DIR", dir.path())
+            .env("ORANGE_SECRET", test_secret())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let request = json!({
+            "jsonrpc":"2.0", "id":1, "method":"tools/call",
+            "params":{"name":"browser_site_tool","arguments":args}
+        });
+        writeln!(child.stdin.take().unwrap(), "{request}").unwrap();
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success());
+        let response: Value = serde_json::from_slice(&output.stdout).unwrap();
+        let result = &response["result"];
+        let text = result["content"][0]["text"].as_str().unwrap().to_owned();
+        if result["isError"] == true {
+            Err(text)
+        } else {
+            Ok(text)
+        }
+    };
+    assert_eq!(
+        invoke(json!({"action":"guide"})).unwrap(),
+        include_str!("../../site-tools/GUIDE.md")
+    );
+    let name = "youtube_watch_summary";
+    let url = "https://www.youtube.com/watch?v=fixture";
+    let inspect = || -> Value {
+        serde_json::from_str(&invoke(json!({"action":"inspect","name":name})).unwrap()).unwrap()
+    };
+    assert!(invoke(json!({"action":"check"}))
+        .unwrap()
+        .contains("0 local"));
+    assert!(invoke(json!({"action":"catalog"}))
+        .unwrap()
+        .contains("www.youtube.com/watch.json"));
+    let shared = inspect();
+    assert_eq!(shared["source"], "bundled");
+    assert_eq!(shared["file"], "www.youtube.com/watch.json");
+    assert_eq!(shared["tool"]["name"], name);
+    let list = || invoke(json!({"action":"list","url":url})).unwrap();
+    assert!(list().contains(name));
+    assert!(invoke(json!({"action":"delete","name":name}))
+        .unwrap_err()
+        .contains("read-only"));
+    let mut custom = shared["tool"].clone();
+    custom["description"] = json!("My personal summary.");
+    invoke(json!({"action":"save","tool":custom,"file":"personal.json"})).unwrap();
+    assert_eq!(inspect()["source"], "local");
+    assert_eq!(inspect()["file"], "personal.json");
+    assert_eq!(list().matches(name).count(), 1);
+    assert!(list().contains("My personal summary. [local]"));
+    invoke(json!({"action":"delete","name":name})).unwrap();
+    assert_eq!(inspect(), shared);
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
 }

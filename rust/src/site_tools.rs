@@ -1,15 +1,16 @@
-//! Local, URL-scoped routines. Only the explicit save/delete commands write
+//! Bundled and personal URL-scoped routines. Only the explicit save/delete commands write
 //! definitions. Discovery never consults page-supplied definitions.
+mod catalog;
 mod steps;
+
+use catalog::Library;
 
 use crate::format::clip_text;
 use crate::peer::PeerClient;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use std::collections::{BTreeMap, HashSet};
-use std::fs::{self, File};
-use std::io::{ErrorKind, Write};
-use std::path::{Path, PathBuf};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
 use url::Url;
 
 type Result<T> = std::result::Result<T, String>;
@@ -177,140 +178,11 @@ fn directory() -> Result<PathBuf> {
     Ok(PathBuf::from(home).join(".orange-mcp/site-tools"))
 }
 
-#[derive(Default, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-struct Catalog {
-    tools: Vec<Definition>,
-}
-
-type Library = BTreeMap<PathBuf, Catalog>;
-
-fn load(dir: &Path, strict: bool) -> Result<Library> {
-    let entries = match fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Library::new()),
-        Err(e) => return Err(e.to_string()),
-    };
-    let mut library = Library::new();
-    let mut names = HashSet::new();
-    for entry in entries {
-        let entry = entry.map_err(|e| e.to_string())?;
-        let path = entry.path();
-        if path.extension().is_none_or(|ext| ext != "json")
-            || !entry.file_type().map_err(|e| e.to_string())?.is_file()
-        {
-            continue;
-        }
-        let read = || -> Result<Catalog> {
-            let file = File::open(&path).map_err(|e| e.to_string())?;
-            let catalog: Catalog = serde_json::from_reader(file).map_err(|e| e.to_string())?;
-            for tool in &catalog.tools {
-                tool.validate()?;
-            }
-            Ok(catalog)
-        };
-        match read() {
-            Ok(catalog) => {
-                for tool in &catalog.tools {
-                    if !names.insert(tool.name.clone()) {
-                        return Err(format!("Duplicate site tool {}", tool.name));
-                    }
-                }
-                library.insert(path, catalog);
-            }
-            Err(e) if strict => return Err(format!("{}: {e}", path.display())),
-            Err(_) => continue, // A malformed local file must not break page discovery.
-        }
-    }
-    Ok(library)
-}
-
-fn edit(
-    dir: &Path,
-    name: &str,
-    definition: Option<Definition>,
-    file: Option<&str>,
-) -> Result<String> {
-    if !identifier(name) {
-        return Err("Invalid site tool name".into());
-    }
-    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    // Serialize read/modify/write across MCP processes, including grouped files.
-    let lock = File::open(dir).map_err(|e| e.to_string())?;
-    lock.lock().map_err(|e| e.to_string())?;
-    let mut library = load(dir, true)?;
-    let current = library
-        .iter()
-        .find(|(_, c)| c.tools.iter().any(|t| t.name == name))
-        .map(|(path, _)| path.clone());
-    let path = if let Some(file) = file {
-        if !file.ends_with(".json")
-            || file.starts_with('.')
-            || !file
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
-        {
-            return Err("file must be a simple .json filename".into());
-        }
-        let path = dir.join(file);
-        if current.as_ref().is_some_and(|p| p != &path) {
-            return Err(format!(
-                "{name} already exists in a different file. Omit file to update it."
-            ));
-        }
-        path
-    } else {
-        current.unwrap_or_else(|| dir.join(format!("{name}.json")))
-    };
-    if !library.contains_key(&path) && path.symlink_metadata().is_ok() {
-        return Err("Refusing to replace an unrecognized site tool file".into());
-    }
-    let catalog = library.entry(path.clone()).or_default();
-    let before = catalog.tools.len();
-    catalog.tools.retain(|t| t.name != name);
-    let verb = if let Some(tool) = definition {
-        catalog.tools.push(tool);
-        "Saved"
-    } else {
-        if before == catalog.tools.len() {
-            return Err(format!("Unknown site tool {name}"));
-        }
-        "Deleted"
-    };
-    if catalog.tools.is_empty() {
-        fs::remove_file(path).map_err(|e| e.to_string())?;
-    } else {
-        let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;
-        serde_json::to_writer_pretty(&mut tmp, catalog).map_err(|e| e.to_string())?;
-        tmp.write_all(b"\n")
-            .and_then(|_| tmp.as_file().sync_all())
-            .map_err(|e| e.to_string())?;
-        tmp.persist(path).map_err(|e| e.to_string())?;
-    }
-    Ok(format!("{verb} site tool {name}."))
-}
-
-fn listing(library: &Library, raw: &str) -> Result<String> {
-    let url = Url::parse(raw).map_err(|e| format!("Invalid URL: {e}"))?;
-    let mut lines = Vec::new();
-    for tool in library
-        .values()
-        .flat_map(|c| &c.tools)
-        .filter(|t| t.matches(&url))
-    {
-        if lines.is_empty() {
-            lines.push("Site tools available (run with browser_site_tool):".into());
-        }
-        lines.push(tool.summary());
-    }
-    Ok(lines.join("\n"))
-}
-
 pub async fn discover(mut text: String, url: &str) -> String {
     let Ok(dir) = directory() else { return text };
     let url = url.to_owned();
     if let Ok(Ok(footer)) =
-        tokio::task::spawn_blocking(move || listing(&load(&dir, false)?, &url)).await
+        tokio::task::spawn_blocking(move || Library::load(&dir)?.listing(Some(&url))).await
     {
         if !footer.is_empty() {
             text.push_str("\n\n");
@@ -336,17 +208,18 @@ async fn current(peer: &PeerClient, id: Option<i64>) -> Result<(i64, String)> {
 }
 
 pub async fn call(peer: &PeerClient, args: Fields) -> Result<String> {
-    let dir = directory()?;
     let action = args
         .get("action")
         .and_then(Value::as_str)
         .ok_or("Missing action")?;
     let allowed: &[&str] = match action {
-        "save" => &["tool", "file"],
-        "delete" => &["name"],
+        "save" | "validate" => &["tool", "file"],
+        "inspect" | "delete" => &["name"],
+        "catalog" | "check" | "guide" => &[],
         "list" => &["tabId", "url"],
         "run" => &["name", "tabId", "args"],
-        _ => return Err("Expected run, list, save or delete".into()),
+        "test" => &["tool", "tabId", "args"],
+        _ => return Err(format!("Unknown site-tool action {action}")),
     };
     if let Some(key) = args
         .keys()
@@ -354,30 +227,8 @@ pub async fn call(peer: &PeerClient, args: Fields) -> Result<String> {
     {
         return Err(format!("Unexpected field {key} for {action}"));
     }
-    if matches!(action, "save" | "delete") {
-        return tokio::task::spawn_blocking(move || {
-            if args["action"] == "delete" {
-                return edit(
-                    &dir,
-                    args.get("name")
-                        .and_then(Value::as_str)
-                        .ok_or("Missing name")?,
-                    None,
-                    None,
-                );
-            }
-            let tool: Definition =
-                serde_json::from_value(args.get("tool").ok_or("Missing tool")?.clone())
-                    .map_err(|e| e.to_string())?;
-            tool.validate()?;
-            let file = args
-                .get("file")
-                .map(|v| v.as_str().ok_or("Invalid filename"))
-                .transpose()?;
-            edit(&dir, &tool.name.clone(), Some(tool), file)
-        })
-        .await
-        .map_err(|e| e.to_string())?;
+    if action == "guide" {
+        return Ok(include_str!("../../site-tools/GUIDE.md").into());
     }
     let id = args
         .get("tabId")
@@ -387,36 +238,81 @@ pub async fn call(peer: &PeerClient, args: Fields) -> Result<String> {
                 .ok_or("Invalid tabId")
         })
         .transpose()?;
-    let library = tokio::task::spawn_blocking(move || load(&dir, true))
+    let name = || {
+        args.get("name")
+            .and_then(Value::as_str)
+            .ok_or("Missing name")
+    };
+    let params = || match args.get("args") {
+        Some(Value::Object(fields)) => Ok(fields.clone()),
+        None => Ok(Fields::new()),
+        _ => Err("args must be an object"),
+    };
+    if matches!(action, "save" | "validate" | "test") {
+        let tool: Definition =
+            serde_json::from_value(args.get("tool").ok_or("Missing tool")?.clone())
+                .map_err(|e| e.to_string())?;
+        tool.validate()?;
+        let file = args
+            .get("file")
+            .map(|v| v.as_str().ok_or("Invalid filename"))
+            .transpose()?;
+        match action {
+            "test" => {
+                let output = steps::run(peer, id, &tool, params()?).await?;
+                return Ok(clip_text(&output, 80000));
+            }
+            "validate" => {
+                if let Some(path) = file {
+                    catalog::validate_location(&tool, path)?;
+                }
+                return Ok(format!("Validated site tool {}.", tool.name));
+            }
+            _ => {
+                let file = file.map(str::to_owned);
+                let dir = directory()?;
+                return tokio::task::spawn_blocking(move || {
+                    catalog::edit(&dir, &tool.name.clone(), Some(tool), file.as_deref())
+                })
+                .await
+                .map_err(|e| e.to_string())?;
+            }
+        }
+    }
+    let dir = directory()?;
+    if action == "delete" {
+        let name = name()?.to_owned();
+        return tokio::task::spawn_blocking(move || catalog::edit(&dir, &name, None, None))
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    let library = tokio::task::spawn_blocking(move || Library::load(&dir))
         .await
         .map_err(|e| e.to_string())??;
-    if action == "list" {
-        let url = match args.get("url") {
-            Some(_) if id.is_some() => return Err("Specify either url or tabId".into()),
-            Some(url) => url.as_str().ok_or("Invalid URL")?.into(),
-            None => current(peer, id).await?.1,
-        };
-        let result = listing(&library, &url)?;
-        return Ok(if result.is_empty() {
-            "No matching site tools.".into()
-        } else {
-            result
-        });
+    match action {
+        "check" => library.check(),
+        "catalog" => library.listing(None),
+        "inspect" => {
+            serde_json::to_string_pretty(&library.find(name()?)?).map_err(|e| e.to_string())
+        }
+        "list" => {
+            let url = match args.get("url") {
+                Some(_) if id.is_some() => return Err("Specify either url or tabId".into()),
+                Some(url) => url.as_str().ok_or("Invalid URL")?.into(),
+                None => current(peer, id).await?.1,
+            };
+            let result = library.listing(Some(&url))?;
+            Ok(if result.is_empty() {
+                "No matching site tools.".into()
+            } else {
+                result
+            })
+        }
+        "run" => {
+            let tool = library.find(name()?)?.tool;
+            let result = steps::run(peer, id, tool, params()?).await?;
+            Ok(clip_text(&result, 80000))
+        }
+        _ => unreachable!(),
     }
-    let name = args
-        .get("name")
-        .and_then(Value::as_str)
-        .ok_or("Missing name")?;
-    let tool = library
-        .values()
-        .flat_map(|c| &c.tools)
-        .find(|t| t.name == name)
-        .ok_or_else(|| format!("Unknown site tool {name}"))?;
-    let params = match args.get("args") {
-        Some(Value::Object(fields)) => fields.clone(),
-        None => Fields::new(),
-        _ => return Err("args must be an object".into()),
-    };
-    let result = steps::run(peer, id, tool, params).await?;
-    Ok(clip_text(&result, 80000))
 }
