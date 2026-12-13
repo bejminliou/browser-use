@@ -5,6 +5,9 @@ use common::{test_secret, FakeReply, TestServer};
 use serde_json::{json, Value};
 use std::fs;
 
+// The two in-process tests share the catalog directory override.
+static CATALOG_ENV: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 async fn call(peer: &PeerClient, args: Value) -> Result<String, String> {
     call_tool(peer, "browser_site_tool", args)
         .await
@@ -14,6 +17,7 @@ async fn call(peer: &PeerClient, args: Value) -> Result<String, String> {
 
 #[tokio::test]
 async fn author_discover_run_and_remove_routines() {
+    let _catalog_env = CATALOG_ENV.lock().await;
     let dir = tempfile::tempdir().unwrap();
     std::env::set_var("BROWSER_USE_SITE_TOOLS_DIR", dir.path());
     let mut server = TestServer::start().await;
@@ -389,6 +393,7 @@ fn promote_offline_without_overwriting_or_crossing_host_boundaries() {
 
 #[tokio::test]
 async fn youtube_ask_and_transcript_bundled_catalog_checks() {
+    let _catalog_env = CATALOG_ENV.lock().await;
     let dir = tempfile::tempdir().unwrap();
     std::env::set_var("BROWSER_USE_SITE_TOOLS_DIR", dir.path());
     let server = TestServer::start().await;
