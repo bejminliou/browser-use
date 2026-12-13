@@ -16,15 +16,18 @@ begin='// BEGIN Browser Use for Zen'
 end='// END Browser Use for Zen'
 profile=
 mode=install
+local_build=
 work=
 pairfile=
 pending=
+stage=
 
 fail() { printf 'Browser Use: %s\n' "$*" >&2; exit 1; }
 cleanup() {
     if [[ -n "$pairfile" && "$managed" -ef "$pairfile" ]]; then rm -f "$managed"; fi
     if [[ -n "$pairfile" ]]; then rm -f "$pairfile"; fi
     if [[ -n "$pending" ]]; then rm -f "$pending"; fi
+    if [[ -n "$stage" ]]; then rm -rf "$stage"; fi
     if [[ -n "$work" ]]; then rm -rf "$work"; fi
 }
 prompt() {
@@ -143,6 +146,19 @@ configure() {
 }
 
 unpack() {
+    if [[ -n "$local_build" ]]; then
+        mkdir "$work/payload"
+        ditto "$local_build/Browser Use.app" "$work/payload/Browser Use.app"
+        cp "$local_build/browser-use.xpi" "$work/payload/"
+    else
+        unpack_archive
+    fi
+    codesign --verify --deep --strict "$work/payload/Browser Use.app"
+    unzip -tq "$work/payload/browser-use.xpi" >/dev/null
+    "$work/payload/Browser Use.app/Contents/MacOS/browser-use" --version
+}
+
+unpack_archive() {
     local digest actual
     digest=$(awk '/^# PAYLOAD / {print $3; exit}' "$self")
     if [[ -z "$digest" ]]; then
@@ -152,9 +168,6 @@ unpack() {
     actual=$(shasum -a 256 "$work/bundle.zip" | awk '{print $1}')
     [[ "$actual" == "$digest" ]] || fail "Damaged installer payload."
     ditto -x -k "$work/bundle.zip" "$work/payload"
-    codesign --verify --deep --strict "$work/payload/Browser Use.app"
-    unzip -tq "$work/payload/browser-use.xpi" >/dev/null
-    "$work/payload/Browser Use.app/Contents/MacOS/browser-use" --version
 }
 
 pair() {
@@ -172,43 +185,66 @@ pair() {
 
 hub_status() { "$cli" status; }
 
+stop_app() {
+    local i
+    if ! pgrep -u "$UID" -x 'Browser Use' >/dev/null; then return; fi
+    osascript -e 'tell application id "com.browser-use.menubar" to quit' || fail "Quit Browser Use and rerun."
+    for ((i=0; i<40; i++)); do
+        if ! pgrep -u "$UID" -x 'Browser Use' >/dev/null; then return; fi
+        sleep 0.25
+    done
+    fail "Browser Use is still running."
+}
+
 install_app() {
-    local old=""
-    mkdir -p "$HOME/Applications" "$state"
+    local old="" parent="${app%/*}" link="$HOME/.local/bin/browser-use"
+    mkdir -p "$parent" "$state"
+    if [[ -n "$local_build" ]]; then
+        mkdir -p "${link%/*}"
+        [[ ! -e "$link" || -L "$link" ]] || fail "Refusing to replace a regular file at $link."
+    fi
     if [[ -e "$app" || -L "$app" ]]; then
         [[ ! -L "$app" && "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" == com.browser-use.menubar ]] ||
             fail "Another app already occupies $app."
-        if ! diff -qr "$app" "$work/payload/Browser Use.app" >/dev/null; then
-            if pgrep -u "$UID" -x 'Browser Use' >/dev/null; then
-                osascript -e 'tell application id "com.browser-use.menubar" to quit' || fail "Quit Browser Use and rerun."
-                for ((i=0; i<40; i++)); do
-                    if ! pgrep -u "$UID" -x 'Browser Use' >/dev/null; then break; fi
-                    sleep 0.25
-                done
-                [[ "$i" -lt 40 ]] || fail "Browser Use is still running."
-            fi
+    fi
+    if [[ ! -e "$app" ]] || ! diff -qr "$app" "$work/payload/Browser Use.app" >/dev/null; then
+        # Prepare a verified replacement on the destination filesystem first.
+        stage=$(mktemp -d "$parent/.browser-use.XXXXXX")
+        ditto "$work/payload/Browser Use.app" "$stage/Browser Use.app"
+        codesign --verify --deep --strict "$stage/Browser Use.app"
+    fi
+    # A development build may own the port even on a first install.
+    if [[ -n "$stage" || -n "$local_build" ]]; then stop_app; fi
+    if [[ -n "$stage" ]]; then
+        if [[ -e "$app" ]]; then
             old=$(mktemp -d "$state/previous.XXXXXX")
             mv "$app" "$old/Browser Use.app"
+            echo "Previous app saved in $old"
         fi
-    fi
-    if [[ ! -e "$app" ]]; then
-        local stage
-        stage=$(mktemp -d "$HOME/Applications/.browser-use.XXXXXX")
-        if ! ditto "$work/payload/Browser Use.app" "$stage/Browser Use.app" ||
-           ! mv "$stage/Browser Use.app" "$app"; then
+        if ! mv "$stage/Browser Use.app" "$app"; then
             if [[ -n "$old" ]]; then mv "$old/Browser Use.app" "$app"; fi
-            fail "Could not install the app in ~/Applications."
+            fail "Could not install $app."
         fi
-        rmdir "$stage"
+        rmdir "$stage"; stage=
     fi
     cp "$work/payload/browser-use.xpi" "$state/browser-use.xpi"
-    if hub_status >/dev/null 2>&1; then return; fi
+    if [[ -n "$local_build" ]]; then ln -sfn "$cli" "$link"; fi
+    if [[ -z "$local_build" ]] && hub_status >/dev/null 2>&1; then return; fi
     open -g "$app"
     for ((i=0; i<60; i++)); do
         if hub_status >/dev/null 2>&1; then return; fi
         sleep 0.5
     done
     fail "Browser Use could not reach the hub on $port. Check macOS launch approval and Browser Use settings."
+}
+
+installed_xpi_matches() {
+    # An older copy can reconnect while the update dialog is still open.
+    cmp -s "$work/payload/browser-use.xpi" "$profile/extensions/browser-use@local.xpi"
+}
+
+extension_ready() {
+    installed_xpi_matches && hub_status 2>/dev/null | grep '^Extension: connected (browser-use ' >/dev/null
 }
 
 start_zen() {
@@ -259,14 +295,16 @@ main() {
         echo "These changes can increase CPU, GPU, battery and memory use."
         preferences
         [[ "$mode" != check ]] || return 0
-        echo "This installs Browser Use.app in ~/Applications and opens its XPI for approval."
+        echo "This installs $app and opens its XPI for approval."
     else
         echo "This restores the previous Zen preferences. The unsigned extension may stop loading."
     fi
     echo "Save your work. Zen will quit and reopen. An older Browser Use app may also quit."
-    if [[ "$mode" == install ]]; then echo "The setup message will replace the clipboard."; fi
-    read -r -p "Continue? [y/N] " answer || exit 1
-    case "$answer" in y|Y|yes|YES) ;; *) echo "Cancelled."; return;; esac
+    if [[ -z "$local_build" ]]; then
+        if [[ "$mode" == install ]]; then echo "The setup message will replace the clipboard."; fi
+        read -r -p "Continue? [y/N] " answer || exit 1
+        case "$answer" in y|Y|yes|YES) ;; *) echo "Cancelled."; return;; esac
+    fi
     if [[ "$mode" == install ]]; then install_app; fi
     if pgrep -u "$UID" -x zen >/dev/null; then
         osascript -e 'tell application id "app.zen-browser.zen" to quit' || fail "Quit Zen manually and rerun."
@@ -286,18 +324,22 @@ main() {
     pair
     configure
     start_zen
-    echo "Approve Browser Use in Zen's Add Extension dialog. Private-window access is optional."
-    echo "If no dialog appears, use Install Add-on From File in about:addons and select $state/browser-use.xpi"
-    open -a "$zen" "$state/browser-use.xpi"
+    if installed_xpi_matches; then
+        echo "The current XPI is already installed."
+    else
+        echo "Approve Browser Use in Zen's Add Extension dialog. Private-window access is optional."
+        echo "If no dialog appears, use Install Add-on From File in about:addons and select $state/browser-use.xpi"
+        open -a "$zen" "$state/browser-use.xpi"
+    fi
     prompt > "$state/harness-prompt.txt"
     printf '\n--- Copy into your harness ---\n'
     cat "$state/harness-prompt.txt"
     printf '\nSaved to %s/harness-prompt.txt\n' "$state"
-    if pbcopy < "$state/harness-prompt.txt"; then echo "Harness prompt copied to clipboard."; fi
+    if [[ -z "$local_build" ]] && pbcopy < "$state/harness-prompt.txt"; then echo "Harness prompt copied to clipboard."; fi
     echo "Waiting up to four minutes for Zen approval and connection..."
     local deadline=$((SECONDS + 240))
     while (( SECONDS < deadline )); do
-        if hub_status 2>/dev/null | grep '^Extension: connected (browser-use ' >/dev/null; then
+        if extension_ready; then
             echo "Browser Use connected. Keep the menu bar app running. Reload existing tabs before using them."
             return
         fi

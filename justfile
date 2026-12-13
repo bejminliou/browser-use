@@ -13,6 +13,11 @@ CLI := APP + "/Contents/MacOS/browser-use"
 default:
     @just --list --unsorted
 
+# Install or update the app, CLI and extension. Restarts Zen and configures its profile.
+[group('everyday')]
+install: build extension
+    ./scripts/install-local.sh
+
 # Build Browser Use and open its XPI in Zen for approval.
 [group('everyday')]
 ext: extension
@@ -58,14 +63,6 @@ alias userscripts := extension
 build:
     cargo build --release
     CONFIG=release ./macos/Scripts/build-app.sh
-
-# Replace the app in /Applications and link its CLI.
-[group('app')]
-install: build stop _copy-app (_link ("/Applications/" + APP_NAME + ".app/Contents/MacOS/browser-use"))
-
-_copy-app:
-    rm -rf "/Applications/{{ APP_NAME }}.app"
-    ditto "{{ APP }}" "/Applications/{{ APP_NAME }}.app"
 
 # Quit the running menu bar app.
 [group('app')]

@@ -4,7 +4,8 @@ Control Zen or Firefox on macOS from an MCP client or the terminal.
 The menu bar app runs a local hub. The browser extension connects to it,
 and the bundled `browser-use` CLI serves MCP over stdio.
 
-**Already set up?** Run `just ext` after changing personal userscripts.
+**Building from source?** Save your work in Zen, then run `just install`
+to install or update everything. Use `just ext` for extension-only changes.
 Run `just` in the checkout to see all commands grouped by task.
 
 ## Install on a Mac with Zen
@@ -58,12 +59,38 @@ use Node.js 20+, npm and `web-ext` on your PATH.
 
 | Command | What happens |
 | --- | --- |
-| `just ext` | Build the extension with personal scripts and open Zen’s approval dialog. |
+| `just install` | Build and install the app, CLI and extension, configure Zen, restart it and verify the connection. |
+| `just ext` | Rebuild only the extension with local userscripts and open it in Zen. |
 | `just reload` | Build and restart the debug menu bar app, link the CLI and wait for the hub. |
 | `just dev-cli` | Rebuild and link only the debug CLI. The running app stays open. |
 | `just check` | Check Rust formatting, run Rust and extension tests, build and smoke-test the app, lint the extension and validate the shared catalog. |
 
-### Set up a development browser
+### Install or update from this checkout
+
+Save open work before running `just install`. It restarts Zen and applies
+the [profile-wide settings](#install-on-a-mac-with-zen), including allowing
+unsigned extensions. Approve the Browser Use add-on if Zen prompts you.
+
+The command updates Browser Use in place, preferring `/Applications` if
+both locations exist. It keeps an existing `~/Applications` install when
+that’s the only copy. A fresh install uses `/Applications` if writable and
+`~/Applications` otherwise. It saves the replaced app under
+`~/Library/Application Support/Browser Use/previous.*`, starts the installed
+hub, links `~/.local/bin/browser-use` and reuses your pairing secret.
+
+Wait for **Browser Use connected**. This checks the installed XPI against
+the build and verifies the hub connection. For first-time MCP setup, paste
+the printed instructions into your harness. For updates, reconnect the MCP
+client to load the new binary. The command leaves the clipboard alone.
+
+| What changed? | What to run |
+| --- | --- |
+| Extension code or a `.user.js` script | `just ext`, approve the update and reload the page |
+| Local routines in `~/.browser-use/site-tools/` | Nothing. The server reads them from disk on demand. |
+| Bundled routines in `site-tools/`, Rust, or the app | `just install`, then reconnect MCP |
+| CLI-only development with a client using the symlink | `just dev-cli`, then reconnect MCP |
+
+### Manual development setup
 
 1. Run `just reload` and put `~/.local/bin` on your PATH.
 2. For Zen with unsigned add-ons enabled, run `just ext` and approve the
@@ -77,8 +104,6 @@ use Node.js 20+, npm and `web-ext` on your PATH.
 4. Run `browser-use status` and reload existing tabs to inject the extension.
 
 For a release build, `just build` produces `build/Browser Use.app`.
-`just install` stops the running app, replaces `/Applications/Browser Use.app`
-and links its CLI in `~/.local/bin`. Launch the installed app before using MCP.
 
 ### Update Browser Use
 
@@ -122,7 +147,7 @@ and the absolute path to the CLI for your installation.
 | Setup | CLI path |
 | --- | --- |
 | Zen installer | `~/Applications/Browser Use.app/Contents/MacOS/browser-use` |
-| `just install` | `/Applications/Browser Use.app/Contents/MacOS/browser-use` |
+| `just install` | `~/.local/bin/browser-use` or the installed path printed at setup |
 | `just reload` or `just dev-cli` | `~/.local/bin/browser-use` |
 
 Expand `~` to your home directory in the client configuration. Reconnect

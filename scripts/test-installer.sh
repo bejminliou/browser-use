@@ -7,7 +7,7 @@ trap 'rm -rf "$sandbox"' EXIT
 export HOME="$sandbox/home with spaces"
 mkdir -p "$HOME"
 export CFFIXED_USER_HOME="$HOME"
-source scripts/install-zen.sh
+source scripts/install-local.sh
 self="$PWD/build/Install Browser Use.command"
 [[ -x "$self" ]] || fail 'Run just installer first'
 profile="$root/Profiles/test user"
@@ -29,13 +29,16 @@ lsof() { [[ -e "$sandbox/launched" ]]; }
 pbcopy() { cat > "$sandbox/clipboard"; }
 open() {
     case "$1" in
-        -g) return 0;;
+        -g) printf '%s\n' "$2" > "$sandbox/opened-app";;
         -na) touch "$sandbox/launched";;
         -a)
             [[ "$3" == "$state/browser-use.xpi" ]]
             unzip -tq "$3" >/dev/null
             [[ "$(stat -f %Lp "$managed")" == 600 ]]
             [[ "$(plutil -extract data.pairing.secret raw "$managed")" == "$(cat "$HOME/.browser-use/secret")" ]]
+            if extension_ready; then fail "An outdated XPI passed verification."; fi
+            mkdir -p "$profile/extensions"
+            cp "$3" "$profile/extensions/browser-use@local.xpi"
             touch "$sandbox/approved";;
         *) exit 1;;
     esac
@@ -68,4 +71,41 @@ cp "$profile/user.js" "$sandbox/malformed"
 if run_fixture > "$sandbox/error" 2>&1; then fail "Accepted a malformed block."; fi
 cmp "$profile/user.js" "$sandbox/malformed"
 [[ ! -e "$managed" ]]
+# Exercise the source checkout path with real signed artifacts and fake app locations.
+cp "$sandbox/original" "$profile/user.js"
+system="$sandbox/Applications"
+mkdir -p "$system" "$sandbox/build"
+ditto "build/Browser Use.app" "$sandbox/build/Browser Use.app"
+if [[ -f build/browser-use.xpi ]]; then
+    cp build/browser-use.xpi "$sandbox/build/"
+else
+    cp "$state/browser-use.xpi" "$sandbox/build/"
+fi
+cp "$sandbox/build/browser-use.xpi" "$profile/extensions/browser-use@local.xpi"
+cp "$HOME/.browser-use/secret" "$sandbox/secret"
+run_local() ( cd "$sandbox"; install_local "$system" </dev/null )
+rm "$sandbox/approved"
+run_local > "$sandbox/user-update"
+[[ "$(cat "$sandbox/opened-app")" == "$app" && ! -e "$sandbox/approved" ]]
+[[ "$(readlink "$HOME/.local/bin/browser-use")" == "$cli" ]]
+cmp "$sandbox/secret" "$HOME/.browser-use/secret"
+cmp "$sandbox/after" "$profile/user.js"
+
+# Replace an old system install while a development app owns the hub.
+mv "$app" "$system/"
+touch "$system/Browser Use.app/old-version" "$sandbox/running"
+echo stale > "$profile/extensions/browser-use@local.xpi"
+rm "$sandbox/launched"
+pgrep() { [[ "$*" == *"Browser Use" && -e "$sandbox/running" ]]; }
+osascript() { [[ "$2" == *"com.browser-use.menubar"* ]]; rm "$sandbox/running"; }
+run_local > "$sandbox/system-update"
+[[ ! -e "$sandbox/running" && -e "$sandbox/approved" && ! -e "$managed" ]]
+[[ "$(cat "$sandbox/opened-app")" == "$system/Browser Use.app" ]]
+[[ "$(readlink "$HOME/.local/bin/browser-use")" == "$system/Browser Use.app/Contents/MacOS/browser-use" ]]
+[[ ! -e "$system/Browser Use.app/old-version" ]]
+find "$state" -name old-version | grep -q .
+cmp "$sandbox/secret" "$HOME/.browser-use/secret"
+cmp "$sandbox/after" "$profile/user.js"
+cmp "$sandbox/build/browser-use.xpi" "$profile/extensions/browser-use@local.xpi"
+grep -q 'Browser Use connected' "$sandbox/system-update"
 echo 'Installer smoke test passed'
