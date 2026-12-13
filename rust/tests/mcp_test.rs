@@ -60,6 +60,7 @@ const EXPECTED_TOOLS: [&str; 14] = [
 /// A spawned `browser-use mcp` child plus a blocking line-delimited JSON-RPC
 /// client. Responses can arrive in any order; they are buffered by id.
 struct McpClient {
+    _routines: tempfile::TempDir,
     child: Child,
     stdin: Option<ChildStdin>,
     responses: Receiver<Value>,
@@ -72,8 +73,10 @@ struct McpClient {
 impl McpClient {
     /// Spawn `browser-use mcp` with `ORANGE_PORT`/`ORANGE_SECRET` in its env.
     fn spawn(port: u16, secret: &str) -> Self {
+        let routines = tempfile::tempdir().unwrap();
         let mut child = Command::new(env!("CARGO_BIN_EXE_browser-use"))
             .arg("mcp")
+            .env("ORANGE_SITE_TOOLS_DIR", routines.path())
             .env("ORANGE_PORT", port.to_string())
             .env("ORANGE_SECRET", secret)
             .stdin(Stdio::piped())
@@ -129,6 +132,7 @@ impl McpClient {
         });
 
         Self {
+            _routines: routines,
             child,
             stdin: Some(stdin),
             responses,
@@ -1338,3 +1342,6 @@ async fn sigint_shuts_down_cleanly_with_exit_code_zero() {
         client.stderr_snapshot()
     );
 }
+
+#[path = "mcp/firefox.rs"]
+mod firefox;

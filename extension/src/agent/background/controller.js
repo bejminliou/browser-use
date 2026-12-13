@@ -1020,6 +1020,9 @@ export class AgentController {
                 ? new Function(`return (async () => (${params.expression}))();`)
                 : new Function(`return (async () => {\n${params.code}\n})();`);
         } catch (error) {
+            // The extension's own default CSP can forbid constructing a
+            // function. No page code ran, so the isolated fallback is safe.
+            if (error.name === "EvalError" || /blocked by CSP/i.test(error.message)) return null;
             throw new Error(`evaluate failed: ${error && error.message ? error.message : error}`);
         }
 
@@ -1108,9 +1111,9 @@ export class AgentController {
         let source;
 
         if (params.expression != null) {
-            source = `(function () { return (${params.expression}); })()`;
+            source = `(async function () { return (${params.expression}); })()`;
         } else {
-            source = `(function () {\n${params.code}\n})()`;
+            source = `(async function () {\n${params.code}\n})()`;
         }
 
         try {
