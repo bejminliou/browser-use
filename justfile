@@ -143,3 +143,7 @@ test-extension:
 # Live local MCP round trip in a disposable headless profile.
 test-firefox:
     cargo test --test mcp_test firefox_roundtrip -- --ignored --nocapture
+
+# Package the app and companion in one universal, double-clickable Bash installer.
+installer: build extension
+    ./scripts/release.sh --installer

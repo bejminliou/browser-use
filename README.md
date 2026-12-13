@@ -18,7 +18,49 @@ Browser Use.app ── in-process hub ── ws://127.0.0.1:19455 ── Firefox
 - **`browser-use`** is the bundled CLI and stdio MCP server (`Contents/MacOS/browser-use`),
   lazily reconnecting to the app across restarts.
 
-## Requirements
+## Install on a Mac with Zen
+
+Double-click **Install Browser Use.command** on macOS 15 or later. The file
+includes the menu bar app, MCP binary and extension for both Intel and Apple
+silicon. No package manager, build tools or administrator account are needed.
+Only run a copy you trust. This local build is ad-hoc signed and macOS may
+require approval.
+
+1. Save open work. If using the old combined Orange extension, update or
+   disable it first. Review the selected profile and type `y` to continue.
+2. Zen restarts. Approve **Browser Use** in its extension prompt. Private-window
+   access is optional. If the prompt is missing, use **Install Add-on From File**
+   in `about:addons` with `~/Library/Application Support/Browser Use/browser-use.xpi`.
+3. Wait for **Browser Use connected**, then paste the copied message into
+   your agent harness. A copy stays in
+   `~/Library/Application Support/Browser Use/harness-prompt.txt`.
+   Keep `~/Applications/Browser Use.app` running while using MCP.
+
+**Profile-wide changes.** Zen will accept unsigned extensions, including
+ones unrelated to Browser Use. Only install trusted XPIs. The installer sets
+background timer minimums to 4 ms, disables timer budgeting and process
+priority demotion, requests 60 Hz throttled rendering, and disables background
+video suspension and low-memory tab unloading. This can increase battery and
+memory use. macOS and Gecko may still suspend or limit background work.
+The installer leaves private-window permissions to Zen.
+
+The script keeps other settings in `user.js` and backs up original values in
+`browser-use-backup` inside the profile. It uses a temporary, owner-only
+Mozilla managed storage manifest for pairing, then removes it. No secret
+goes into the installer, XPI or setup message. The extension stores its
+connection locally. Use the same installer from Terminal for maintenance.
+
+```bash
+bash "Install Browser Use.command" --check           # inspect without installing
+bash "Install Browser Use.command" --profile "/path/to/zen/profile"
+bash "Install Browser Use.command" --prompt          # print harness instructions
+bash "Install Browser Use.command" --restore         # restore profile settings
+```
+
+Restore leaves the app and extension installed. Zen may disable the
+unsigned extension when signing requirements return.
+
+## Developer requirements
 
 - macOS 15+, Swift 6 (Xcode 16+)
 - Rust 1.89+ (`cargo`)
@@ -28,10 +70,18 @@ Browser Use.app ── in-process hub ── ws://127.0.0.1:19455 ── Firefox
 ## Build & Install
 
 ```bash
+just installer      # universal build/Install Browser Use.command
 just install        # release build -> /Applications/Browser Use.app + ~/.local/bin/browser-use
 just build          # release build only -> build/Browser Use.app
 just test           # cargo test + release bundle + app sanity checks
 ```
+
+To build the standalone installer, also install Node, web-ext and the
+opposite Mac Rust target with rustup on stable. On Apple silicon run
+`rustup target add --toolchain stable x86_64-apple-darwin`. On Intel use
+`aarch64-apple-darwin`. Run `scripts/test-installer.sh` after packaging to
+check the installer in a disposable home. `scripts/release.sh` packages the
+single executable in BrowserUse.zip.
 
 Dev loop:
 
