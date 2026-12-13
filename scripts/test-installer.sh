@@ -8,6 +8,7 @@ export HOME="$sandbox/home with spaces"
 mkdir -p "$HOME"
 export CFFIXED_USER_HOME="$HOME"
 source scripts/install-local.sh
+find_zen() { printf '%s\n' "$sandbox/Zen Browser.app"; }
 self="$PWD/build/Install Browser Use.command"
 [[ -x "$self" ]] || fail 'Run just installer first'
 profile="$root/Profiles/test user"
@@ -17,8 +18,10 @@ printf '[Profile0]\nPath=Profiles/old\nDefault=1\n[InstallABC]\nDefault=Profiles
 echo 'user_pref("dom.min_background_timeout_value", 500);' > "$profile/prefs.js"
 echo 'user_pref("keep.me", true);' > "$profile/user.js"
 cp "$profile/user.js" "$sandbox/original"
-"$self" --check > "$sandbox/check"
-echo n | "$self" > "$sandbox/declined"
+"$self" --prompt > "$sandbox/prompt"
+grep -q 'BROWSER_USE_PORT' "$sandbox/prompt"
+( main --check ) > "$sandbox/check"
+( main <<< n ) > "$sandbox/declined"
 cmp "$profile/user.js" "$sandbox/original"
 [[ ! -e "$app" && ! -e "$managed" ]]
 

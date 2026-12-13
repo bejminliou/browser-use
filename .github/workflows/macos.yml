@@ -24,7 +24,7 @@ jobs:
           npm install --global web-ext@8.3.0
       - run: just check
       - name: Build and test universal packages
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
         run: |
           case "$(uname -m)" in
             arm64) rustup target add x86_64-apple-darwin ;;
@@ -34,7 +34,7 @@ jobs:
           ./scripts/release.sh --installer
           ./scripts/test-installer.sh
       - name: Upload release packages
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: macos-release

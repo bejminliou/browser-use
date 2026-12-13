@@ -247,6 +247,14 @@ extension_ready() {
     installed_xpi_matches && hub_status 2>/dev/null | grep '^Extension: connected (browser-use ' >/dev/null
 }
 
+find_zen() {
+    local candidate
+    for candidate in /Applications/Zen{\ Browser,}.app "$HOME"/Applications/Zen{\ Browser,}.app; do
+        if [[ -x "$candidate/Contents/MacOS/zen" ]]; then printf '%s\n' "$candidate"; return; fi
+    done
+    fail "Move Zen to Applications first."
+}
+
 start_zen() {
     open -na "$zen" --args -profile "$profile"
     for ((i=0; i<90; i++)); do
@@ -270,11 +278,7 @@ main() {
     [[ "$port" =~ ^[1-9][0-9]{0,4}$ && "$port" -le 65535 ]] || fail "Invalid Browser Use port."
     export BROWSER_USE_PORT="$port"
     if [[ "$mode" == prompt ]]; then prompt; return; fi
-    zen=
-    for candidate in /Applications/Zen{\ Browser,}.app "$HOME"/Applications/Zen{\ Browser,}.app; do
-        if [[ -x "$candidate/Contents/MacOS/zen" ]]; then zen="$candidate"; break; fi
-    done
-    [[ -n "$zen" ]] || fail "Move Zen to Applications first."
+    zen=$(find_zen)
     [[ "$(sw_vers -productVersion | cut -d. -f1)" -ge 15 ]] || fail "macOS 15 or later is required."
     work=$(mktemp -d "${TMPDIR:-/tmp}/browser-use.XXXXXX")
     trap cleanup EXIT
