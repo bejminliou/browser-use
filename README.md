@@ -10,7 +10,7 @@ Run `just` in the checkout to see all commands grouped by task.
 
 ## Install on a Mac with Zen
 
-Double-click **Install Browser Use.command** on macOS 15 or later. The file
+Download **BrowserUse.zip** from the [latest release](https://github.com/bejminliou/browser-use/releases/latest), unzip it and open **Install Browser Use.command** on macOS 15 or later. The file
 includes the menu bar app, MCP binary and extension for both Intel and Apple
 silicon. No package manager, build tools or administrator account are needed.
 Only run a copy you trust. This local build is ad-hoc signed and macOS may
@@ -134,9 +134,13 @@ On Intel use `aarch64-apple-darwin`.
 
 | Command | Output |
 | --- | --- |
-| `just installer` | `build/Install Browser Use.command` with the universal app and Browser Use XPI |
+| `just installer` | `build/Install Browser Use.command` plus both release ZIPs |
 | `just test-installer` | A fresh installer and a smoke test in a temporary home |
-| `just release` | Rust, app and extension tests followed by the installer and `BrowserUse.zip` |
+| `just release` | Rust, app and extension tests followed by the installer and both release ZIPs |
+
+Push a version tag to build and publish both ZIPs through GitHub Actions.
+Put optional release notes in `.github/release-notes/<tag>.md`. GitHub
+generates notes when that file is absent.
 
 ## Connect an MCP client
 

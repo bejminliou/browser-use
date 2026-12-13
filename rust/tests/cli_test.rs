@@ -140,7 +140,7 @@ async fn help_version_and_unknown_command_contract() {
     help.assert_stderr_empty();
     assert!(
         help.stdout
-            .starts_with("browser-use 0.1.0 — Browser Use bridge\n\nUsage:\n"),
+            .starts_with("browser-use 0.2.0 — Browser Use bridge\n\nUsage:\n"),
         "unexpected help header: {:?}",
         help.stdout
     );
@@ -197,11 +197,11 @@ async fn help_version_and_unknown_command_contract() {
     let version = run_cli(port, &["--version"]).await;
     version.assert_status(0, "--version");
     version.assert_stderr_empty();
-    assert_eq!(version.stdout, "browser-use 0.1.0\n");
+    assert_eq!(version.stdout, "browser-use 0.2.0\n");
     for alias in ["-v", "version"] {
         let output = run_cli(port, &[alias]).await;
         output.assert_status(0, alias);
-        assert_eq!(output.stdout, "browser-use 0.1.0\n");
+        assert_eq!(output.stdout, "browser-use 0.2.0\n");
     }
 
     let unknown = run_cli(port, &["frobnicate"]).await;

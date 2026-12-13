@@ -599,7 +599,7 @@ async fn initialize_ping_and_tools_list_match_legacy() {
     let initialize = client.initialize();
     assert_eq!(initialize["protocolVersion"], "2025-06-18");
     assert_eq!(initialize["serverInfo"]["name"], "browser-use");
-    assert_eq!(initialize["serverInfo"]["version"], "0.1.0");
+    assert_eq!(initialize["serverInfo"]["version"], "0.2.0");
     assert_eq!(initialize["capabilities"]["tools"]["listChanged"], true);
     assert_eq!(
         initialize["instructions"].as_str().unwrap_or_default(),

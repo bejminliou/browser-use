@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Browser Use",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Connect Firefox or Zen to your local Browser Use hub.",
   "browser_specific_settings": {
     "gecko": { "id": "browser-use@local", "strict_min_version": "128.0" }

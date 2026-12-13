@@ -2,7 +2,7 @@ set export
 
 APP_NAME := "Browser Use"
 BUNDLE_ID := "com.browser-use.menubar"
-VERSION := "0.1.0"
+VERSION := "0.2.0"
 BUILD := "1"
 
 APP := "build/" + APP_NAME + ".app"

@@ -43,10 +43,9 @@ out='Install Browser Use.command'
     base64 -b 76 -i "$stage/bundle.zip"
 } > "$stage/$out"
 chmod +x "$stage/$out"
+# Both release entry points produce the downloadable assets.
+(cd "$stage" && zip -q BrowserUse.zip "$out")
+ditto -c -k --norsrc --keepParent "$app" "$stage/BrowserUse-app.zip"
+mv "$stage/BrowserUse.zip" "$stage/BrowserUse-app.zip" .
 mv "$stage/$out" "build/$out"
-echo "Built build/$out"
-
-if [[ "${1:-}" != --installer ]]; then
-    (cd build && zip -q "$OLDPWD/$stage/BrowserUse.zip" "$out")
-    mv "$stage/BrowserUse.zip" BrowserUse.zip
-fi
+echo "Built build/$out, BrowserUse.zip and BrowserUse-app.zip"

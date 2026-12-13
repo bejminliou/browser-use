@@ -1,6 +1,6 @@
 [package]
 name = "browser-use"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Localhost WebSocket bridge and stdio MCP server for the Browser Use Firefox/Zen extension"
 license = "MIT"

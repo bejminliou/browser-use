@@ -1,0 +1,72 @@
+name: macOS
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install build tools
+        run: |
+          rustup update stable
+          rustup default stable
+          brew install just
+          npm install --global web-ext@8.3.0
+      - run: just check
+      - name: Build and test universal packages
+        if: github.ref_type == 'tag'
+        run: |
+          case "$(uname -m)" in
+            arm64) rustup target add x86_64-apple-darwin ;;
+            x86_64) rustup target add aarch64-apple-darwin ;;
+            *) exit 1 ;;
+          esac
+          ./scripts/release.sh --installer
+          ./scripts/test-installer.sh
+      - name: Upload release packages
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-release
+          if-no-files-found: error
+          path: |
+            BrowserUse.zip
+            BrowserUse-app.zip
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-release
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists."
+            exit 0
+          fi
+          args=(--generate-notes)
+          if [[ -f ".github/release-notes/$RELEASE_TAG.md" ]]; then
+            args=(--notes-file ".github/release-notes/$RELEASE_TAG.md")
+          fi
+          gh release create "$RELEASE_TAG" --verify-tag --title "Browser Use $RELEASE_TAG" "${args[@]}" \
+            "BrowserUse.zip#Zen installer for macOS" \
+            "BrowserUse-app.zip#Universal macOS app and MCP binary"
