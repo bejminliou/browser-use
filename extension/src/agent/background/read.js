@@ -10,6 +10,8 @@
 //   * llms: 'index' | 'full': walk ancestor directories for llms.txt /
 //     llms-full.txt.
 
+import { discoverFrames, sendFrame } from "./frames.js";
+
 const SKIP_TAGS = new Set([
     "script", "style", "noscript", "template", "svg", "head", "meta", "link",
     "title", "base", "iframe", "object", "embed",
@@ -792,7 +794,7 @@ async function executeScript(tabId, code) {
         throw new Error("tabs.executeScript is unavailable in this context");
     }
 
-    const results = await browser.tabs.executeScript(tabId, { code, runAt: "document_idle" });
+    const results = await browser.tabs.executeScript(tabId, { code, runAt: "document_idle", frameId: 0 });
     return results && results.length ? results[0] : null;
 }
 
@@ -806,16 +808,11 @@ function delay(ms) {
     return new Promise(resolve => setTimeout(resolve, Math.max(0, ms)));
 }
 
-async function requestPage(tabId, action, params = {}) {
-    if (typeof browser === "undefined" || !browser.tabs || !browser.tabs.sendMessage) return null;
-
+async function requestPage(tabId, frameId, expires) {
+    const timeout = expires - Date.now();
+    if (timeout <= 0) return null;
     try {
-        return await browser.tabs.sendMessage(Number(tabId), {
-            target: "agent-page",
-            action,
-            params,
-            timeoutMs: HARNESS_READ_TIMEOUT_MS,
-        });
+        return await sendFrame(Number(tabId), frameId, "read_dom", {}, timeout);
     } catch {
         // Harness missing, blocked, still loading, or the action is unknown.
         return null;
@@ -826,21 +823,64 @@ async function requestPage(tabId, action, params = {}) {
 // iframe is still empty.  read_dom waits for the frames it can see; this loop
 // double-checks the reported frame state and re-reads until nothing is
 // pending, so a frame that populates during serialization is not missed.
-async function readTabViaHarness(tabId) {
-    const deadline = Date.now() + READ_SETTLE_BUDGET_MS;
-
-    let result = await requestPage(tabId, "read_dom");
+async function readFrame(tabId, frameId, deadline, expires) {
+    let result = await requestPage(tabId, frameId, expires);
     if (!result) return null;
 
     while (Number(result.pendingFrames || 0) > 0 && Date.now() < deadline) {
         await delay(READ_SETTLE_INTERVAL_MS);
 
-        const next = await requestPage(tabId, "read_dom");
+        const next = await requestPage(tabId, frameId, expires);
         if (!next) break;
         result = next;
     }
 
     return typeof result.html === "string" && result.html.trim() ? result : null;
+}
+
+// Resolve only placeholders emitted for visible DOM nodes. Each ref belongs
+// to its parent document, so identical ref numbers in siblings cannot alias.
+// Apply one budget to the complete tree, including nested child documents.
+async function readTabViaHarness(tabId) {
+    const deadline = Date.now() + READ_SETTLE_BUDGET_MS;
+    const expires = Date.now() + HARNESS_READ_TIMEOUT_MS;
+    const root = await readFrame(tabId, 0, deadline, expires);
+    if (!root?.html.includes("<!--agent-frame:")) return root;
+
+    const frames = await discoverFrames(Number(tabId));
+    const children = new Map(frames.map(f => [`${f.parentFrameId}:${f.ref}`, f.frameId]));
+    let remaining = 6_000_000;
+    const chunks = [];
+    function append(text) {
+        if (text.length > remaining) root.truncated = true;
+        chunks.push(text.slice(0, remaining));
+        remaining -= Math.min(text.length, remaining);
+    }
+    async function expand(frameId, html) {
+        let start = 0;
+        for (const match of html.matchAll(/<!--agent-frame:(e\d+)-->/g)) {
+            append(html.slice(start, match.index));
+            start = match.index + match[0].length;
+            if (!remaining) {
+                root.truncated = true;
+                return;
+            }
+            const key = `${frameId}:${match[1]}`;
+            const childId = children.get(key);
+            if (!childId) continue;
+            children.delete(key);
+            const child = await readFrame(tabId, childId, deadline, expires);
+            if (Date.now() >= expires) root.truncated = true;
+            if (!child) continue;
+            if (child.truncated) root.truncated = true;
+            append('<div data-agent-frame="">');
+            await expand(childId, child.html);
+            append("</div>");
+        }
+        append(html.slice(start));
+    }
+    await expand(0, root.html);
+    return { ...root, html: chunks.join("") };
 }
 
 async function readTab(tabId, options) {

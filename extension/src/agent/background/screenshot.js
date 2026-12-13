@@ -12,7 +12,7 @@
 // rejects the rect, the capture is retried without it and the region is
 // cropped inside the page with a canvas.
 
-const DEFAULT_TIMEOUT = 15000;
+import { discoverFrames, globalRef, resolveRef, sendFrame } from "./frames.js";
 
 function sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
@@ -20,15 +20,6 @@ function sleep(ms) {
 
 function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
-}
-
-function sendAgent(tabId, action, params = {}, timeoutMs = DEFAULT_TIMEOUT) {
-    return browser.tabs.sendMessage(tabId, {
-        target: "agent-page",
-        action,
-        params,
-        timeoutMs,
-    });
 }
 
 function intRect(rect) {
@@ -152,6 +143,67 @@ async function capture(tab, rect, format, quality) {
     };
 }
 
+function intersect(rect, clip) {
+    const x = Math.max(rect.x, clip.x);
+    const y = Math.max(rect.y, clip.y);
+    const width = Math.min(rect.x + rect.width, clip.x + clip.width) - x;
+    const height = Math.min(rect.y + rect.height, clip.y + clip.height) - y;
+    return width > 0 && height > 0 ? { ...rect, x, y, width, height } : null;
+}
+
+// Each child viewport starts inside its parent's iframe border. Clip before
+// the next translation so hidden parts never reappear in an ancestor.
+function project(rect, frameId, frames, page) {
+    while (frameId !== 0) {
+        const frame = frames.get(frameId);
+        if (!frame?.rect) return null;
+        rect = intersect({
+            ...rect, x: rect.x + frame.rect.x, y: rect.y + frame.rect.y,
+        }, frame.rect);
+        if (!rect) return null;
+        frameId = frame.parentFrameId;
+    }
+    return { ...rect, x: rect.x + page.scrollX, y: rect.y + page.scrollY };
+}
+
+async function renderFrames(tabId, frames, page, owner, painted, notes) {
+    const annotations = [];
+    async function render(frameId, selector) {
+        painted.add(frameId);
+        let rendered = await sendFrame(tabId, frameId, "render_annotations", { selector });
+        const labels = Object.fromEntries((rendered.annotations || []).map(({ ref }) =>
+            [ref, globalRef(tabId, frameId, ref)]));
+        // Newly encountered refs can collide with those of another frame.
+        // Redraw only when the numbers painted by the harness differ.
+        if (Object.keys(labels).some(ref => labels[ref] !== ref)) {
+            rendered = await sendFrame(tabId, frameId, "render_annotations", { selector, labels });
+        }
+        for (const mark of rendered.annotations || []) {
+            const ref = labels[mark.ref];
+            if (!ref) continue;
+            const projected = project({
+                ...mark, ref, label: ref.slice(1),
+                x: mark.x - (rendered.scrollX || 0), y: mark.y - (rendered.scrollY || 0),
+            }, frameId, frames, page);
+            if (projected) annotations.push(projected);
+        }
+
+        const children = [...frames.values()].filter(child =>
+            child.parentFrameId === frameId &&
+            (!selector || rendered.frames?.some(item => item.ref === child.ref)));
+        await Promise.all(children.map(async child => {
+            try {
+                await render(child.frameId, null);
+            } catch {
+                notes.push(`could not annotate frame ${child.frameId}`);
+            }
+        }));
+        return rendered.targetRect;
+    }
+    const target = await render(owner.frameId, owner.selector);
+    return { annotations, target };
+}
+
 export async function takeScreenshot(tabId, options = {}) {
     const tab = await browser.tabs.get(tabId);
 
@@ -167,29 +219,26 @@ export async function takeScreenshot(tabId, options = {}) {
     // fallback may activate the tab.
     let annotations = null;
     let rect = null;
-    let notes = [];
+    const notes = [];
+    const painted = new Set();
 
     try {
-        const page = await sendAgent(tabId, "get_page_rect", {});
-
-        if (annotate) {
-            const rendered = await sendAgent(tabId, "render_annotations", { selector });
-            annotations = rendered.annotations || [];
-
-            if (rendered.targetRect) {
-                rect = intRect({
-                    x: rendered.targetRect.x + (rendered.scrollX || 0),
-                    y: rendered.targetRect.y + (rendered.scrollY || 0),
-                    width: rendered.targetRect.width,
-                    height: rendered.targetRect.height,
-                });
-            } else if (fullPage) {
-                rect = intRect({ x: 0, y: 0, width: page.width, height: page.height });
+        const page = await sendFrame(tabId, 0, "get_page_rect");
+        if (annotate || selector) {
+            const frames = new Map((await discoverFrames(tabId)).map(f => [f.frameId, f]));
+            const owner = selector ? resolveRef(tabId, selector) : { frameId: 0, selector: null };
+            let target;
+            if (annotate) {
+                ({ annotations, target } = await renderFrames(tabId, frames, page, owner, painted, notes));
+            } else {
+                target = (await sendFrame(tabId, owner.frameId, "get_element_rect", { selector: owner.selector })).rect;
             }
-        } else if (selector) {
-            const target = await sendAgent(tabId, "get_element_rect", { selector });
-            rect = intRect(target.pageRect || target.rect);
-        } else if (fullPage) {
+            if (selector) {
+                rect = target && intRect(project(target, owner.frameId, frames, page));
+                if (!rect) throw new Error("Screenshot target is outside its visible frame");
+            }
+        }
+        if (!rect && fullPage) {
             rect = intRect({ x: 0, y: 0, width: page.width, height: page.height });
         }
 
@@ -202,12 +251,8 @@ export async function takeScreenshot(tabId, options = {}) {
         }
 
         if (annotate) {
-            // Let the overlay paint before capture.
-            try {
-                await sendAgent(tabId, "next_frame", {});
-            } catch {
-                // Ignore frame failures.
-            }
+            // Let all overlays paint, tolerating frames removed mid-capture.
+            await Promise.allSettled([...painted].map(id => sendFrame(tabId, id, "next_frame")));
             await sleep(80);
         }
 
@@ -216,6 +261,7 @@ export async function takeScreenshot(tabId, options = {}) {
             notes.push("captureTab could not capture the background tab; activated it for captureVisibleTab");
         }
         let finalDataUrl = dataUrl;
+        let croppedToRect = usedRect;
 
         // Origin of the final image in page (document) CSS pixels.  The
         // annotation overlay is drawn in page coordinates, so cropped and
@@ -233,9 +279,10 @@ export async function takeScreenshot(tabId, options = {}) {
 
             if (insideViewport) {
                 try {
-                    const cropped = await sendAgent(tabId, "crop_image", { dataUrl, rect: viewportRect }, 20000);
+                    const cropped = await sendFrame(tabId, 0, "crop_image", { dataUrl, rect: viewportRect }, 20000);
                     if (cropped && cropped.dataUrl) {
                         finalDataUrl = cropped.dataUrl;
+                        croppedToRect = true;
                         imageOrigin = { x: rect.x, y: rect.y };
                         notes.push("rect capture was emulated with a canvas crop");
                     }
@@ -251,11 +298,17 @@ export async function takeScreenshot(tabId, options = {}) {
             ? String(finalDataUrl).slice(String(finalDataUrl).indexOf(",") + 1)
             : String(finalDataUrl);
 
-        const adjustedAnnotations = (annotations || []).map(annotation => ({
-            ...annotation,
-            x: annotation.x - imageOrigin.x,
-            y: annotation.y - imageOrigin.y,
-        }));
+        const bounds = rect && croppedToRect
+            ? rect
+            : { ...imageOrigin, width: page.viewportWidth, height: page.viewportHeight };
+        const adjustedAnnotations = (annotations || [])
+            .map(mark => intersect(mark, bounds))
+            .filter(Boolean)
+            .map(annotation => ({
+                ...annotation,
+                x: annotation.x - imageOrigin.x,
+                y: annotation.y - imageOrigin.y,
+            }));
 
         return {
             ok: true,
@@ -270,8 +323,8 @@ export async function takeScreenshot(tabId, options = {}) {
             usage: {
                 // Viewport captures have no rect; report the viewport size so
                 // callers do not have to treat width/height as optional.
-                width: rect ? rect.width : page.viewportWidth,
-                height: rect ? rect.height : page.viewportHeight,
+                width: bounds.width,
+                height: bounds.height,
                 fullPage,
                 selector,
                 imageOrigin,
@@ -279,12 +332,6 @@ export async function takeScreenshot(tabId, options = {}) {
             notes,
         };
     } finally {
-        if (annotate) {
-            try {
-                await sendAgent(tabId, "clear_annotations", {}, 5000);
-            } catch {
-                // Best effort cleanup.
-            }
-        }
+        await Promise.allSettled([...painted].map(id => sendFrame(tabId, id, "clear_annotations", {}, 5000)));
     }
 }
