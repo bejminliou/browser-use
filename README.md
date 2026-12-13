@@ -152,7 +152,7 @@ has separate storage, so pair it once even if Orange was already paired.
   See [authoring](site-tools/AUTHORING.md) to contribute shared routines
   or [userscripts](extension/SITE_HOOKS.md) for automatic page behavior.
   Put personal `.user.js` files in `~/.orange-mcp/userscripts/<hostname>/`
-  and run `just install-userscripts` to open the personal build in Zen.
+  and run `just ext` to open the personal build in Zen.
 
 Run `just test-firefox` on macOS for the end-to-end check. It uses web-ext,
 a temporary headless Firefox profile, an ephemeral hub, local fixture pages

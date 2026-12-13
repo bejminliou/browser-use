@@ -163,5 +163,6 @@ check-site-tools:
 userscripts:
     node extension/scripts/userscripts.mjs build --personal
 
-install-userscripts: userscripts
+# Build the personal companion and open the Zen approval dialog.
+ext: userscripts
     open -a "Zen Browser" build/browser-use-personal.xpi

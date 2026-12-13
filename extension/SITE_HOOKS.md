@@ -29,14 +29,13 @@ below illustrates a site that exposes an article width CSS variable.
 document.documentElement.style.setProperty("--article-width", "80ch");
 ```
 
-From the repository root run `just userscripts` to validate, list and build
-`build/browser-use-personal.xpi`. Run `just install-userscripts` to rebuild and
-open the XPI in Zen. Approve the update to Browser Use, then open a fresh page.
+From the repository root run `just ext` to validate scripts, build
+`build/browser-use-personal.xpi` and open it in Zen. Approve the update to Browser Use, then open a fresh page.
 The add-on ID stays the same. No new pairing or second bridge is needed.
 The agent should verify the behavior through Browser Use MCP in an owned
 background tab, including reload, other routes and relevant SPA transitions.
 
-- To change a script, edit it and rerun `just install-userscripts`.
+- To change a script, edit it and rerun `just ext`.
 - To disable it, append `.disabled` to the filename and rebuild and install.
   Re-enable by removing the suffix and repeating. Reload existing pages.
   Removing code does not undo settings it already changed.
