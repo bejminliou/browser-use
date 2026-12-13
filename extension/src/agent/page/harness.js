@@ -2095,14 +2095,18 @@
             }
 
             if (tag === "iframe" || tag === "frame") {
-                let inner = "";
+                let doc;
                 try {
-                    const doc = node.contentDocument;
-                    if (doc && doc.body) inner = serializeChildren(doc.body);
+                    doc = node.contentDocument;
                 } catch {
-                    // Cross-origin frame.
+                    // Cross-origin access can throw or return null.
                 }
-
+                if (!doc && isFrameVisible(node)) {
+                    const ref = ensureRef(node, { role: "Iframe", name: node.title || "" });
+                    chars += 32;
+                    return `<!--agent-frame:${ref}-->`;
+                }
+                const inner = doc?.body ? serializeChildren(doc.body) : "";
                 if (!inner) return "";
                 chars += 32;
                 return `<div data-agent-frame="${escapeReadAttribute(node.getAttribute("title") || node.getAttribute("src") || "")}">${inner}</div>`;
@@ -2116,7 +2120,16 @@
 
             let html = `<${tag}`;
             for (const attr of node.attributes) {
-                html += ` ${attr.name}="${escapeReadAttribute(attr.value)}"`;
+                // Child documents can have a different origin or <base>.
+                let value = attr.value;
+                if (value && (attr.name === "href" || attr.name === "src")) {
+                    try {
+                        value = new URL(value, node.baseURI).href;
+                    } catch {
+                        // Retain unparseable attributes.
+                    }
+                }
+                html += ` ${attr.name}="${escapeReadAttribute(value)}"`;
             }
             html += ">";
 
@@ -3009,14 +3022,14 @@
         return false;
     }
 
-    function renderAnnotations(selector) {
+    function renderAnnotations(selector, labels) {
         clearAnnotations();
 
         // Re-snapshot before drawing.  refToEntry accumulates refs across
         // snapshots, and a ref that is still connected may now sit inside a
         // collapsed/clipped subtree.  Boxes must describe the page as it is
         // right now, not as it was when the refs were first handed out.
-        takeSnapshot({ interactive: true, selector, internal: true });
+        const snapshot = takeSnapshot({ interactive: true, selector, internal: true });
 
         let targetEl = null;
         if (selector != null && selector !== "") targetEl = requireElement(selector);
@@ -3063,7 +3076,10 @@
 
             const x = rect.left + scrollX;
             const y = rect.top + scrollY;
-            const number = ref.replace(/^e/, "");
+            // Preserve local refs in the reply, but paint the tab-wide label.
+            // A ref that appeared between passes has no global label yet.
+            if (labels && !labels[ref]) continue;
+            const number = (labels?.[ref] || ref).replace(/^e/, "");
 
             const outline = document.createElement("div");
             outline.style.cssText =
@@ -3103,6 +3119,7 @@
         return {
             ok: true,
             annotations,
+            frames: snapshot.refs.filter(item => item.tag === "iframe" || item.tag === "frame"),
             scrollX,
             scrollY,
             targetRect: targetEl ? rectViewport(targetEl) : null,
@@ -3820,7 +3837,7 @@
                 return await moveMouse(params.x, params.y, params);
 
             case "render_annotations":
-                return renderAnnotations(params.selector);
+                return renderAnnotations(params.selector, params.labels);
             case "clear_annotations":
                 return clearAnnotations();
             case "next_frame":
